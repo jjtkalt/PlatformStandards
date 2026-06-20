@@ -1,0 +1,29 @@
+[Unit]
+Description=APP_NAME (Gunicorn)
+After=network.target mariadb.service
+Before=APP_SLUG-worker-*.timer
+
+[Service]
+User=APP_SLUG
+Group=nginx
+WorkingDirectory=/opt/APP_SLUG
+Environment="PATH=/opt/APP_SLUG/venv/bin"
+EnvironmentFile=/etc/APP_SLUG/APP_SLUG.conf
+RuntimeDirectory=APP_SLUG
+
+ExecStartPre=/opt/APP_SLUG/venv/bin/python /opt/APP_SLUG/scripts/sync_requirements.py
+ExecStartPre=/opt/APP_SLUG/venv/bin/python /opt/APP_SLUG/scripts/check_mariadb.py
+ExecStartPre=/opt/APP_SLUG/venv/bin/python /opt/APP_SLUG/scripts/migrate.py
+ExecStart=/opt/APP_SLUG/venv/bin/gunicorn \
+    --workers 2 \
+    --threads 4 \
+    --forwarded-allow-ips="127.0.0.1" \
+    --bind unix:/run/APP_SLUG/APP_SLUG.sock \
+    --timeout 120 \
+    -m 007 \
+    wsgi:app
+
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

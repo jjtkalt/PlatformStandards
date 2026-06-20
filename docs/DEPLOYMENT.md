@@ -1,0 +1,65 @@
+# Deployment guide (template)
+
+Replace `<app>`, `<App Name>`, and example hostnames before use.
+
+## Prerequisites
+
+- openSUSE Leap 16
+- MariaDB, nginx, Python 3.13+
+- Cloudflare DNS proxy enabled, SSL mode **Full (strict)**
+- Origin TLS certificate (Let's Encrypt or Cloudflare origin cert)
+
+## Install via RPM
+
+```bash
+sudo rpm -Uvh <app>-1.0.0-1.x86_64.rpm
+sudo vi /etc/<app>/<app>.conf    # DB credentials, SECRET_KEY
+sudo systemctl enable --now <app>
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+## Manual install
+
+```bash
+sudo useradd -r -d /opt/<app> -s /sbin/nologin <app>
+sudo mkdir -p /opt/<app> /etc/<app> /var/log/<app>
+sudo cp -r app scripts migrations wsgi.py requirements.txt manual.html /opt/<app>/
+python3 -m venv /opt/<app>/venv
+/opt/<app>/venv/bin/pip install -r /opt/<app>/requirements.txt
+sudo cp .env.example /etc/<app>/<app>.conf
+sudo cp packaging/<app>.service /usr/lib/systemd/system/
+sudo cp packaging/<app>.conf /etc/nginx/vhosts.d/
+sudo cp packaging/cloudflare-real-ip.conf /etc/nginx/conf.d/
+sudo systemctl daemon-reload
+sudo systemctl enable --now <app>
+```
+
+## Database
+
+Migrations run automatically on service start. Manual run:
+
+```bash
+cd /opt/<app>
+/opt/<app>/venv/bin/python scripts/migrate.py
+```
+
+Create database and user in MariaDB before first start:
+
+```sql
+CREATE DATABASE <dbname> CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER '<user>'@'localhost' IDENTIFIED BY '...';
+GRANT ALL ON <dbname>.* TO '<user>'@'localhost';
+```
+
+## Cloudflare origin HTTPS
+
+1. Install valid cert on origin (paths in `packaging/<app>.conf`).
+2. Cloudflare dashboard → SSL/TLS → **Full (strict)**.
+3. Refresh Cloudflare IP list: `sudo packaging/update-cloudflare-ips.sh` (or cron).
+
+## Verification
+
+- `curl -I https://<hostname>/` returns 200/302.
+- `systemctl status <app>` active.
+- `journalctl -u <app> -n 50` shows migration success.
+- Session cookies work over HTTPS (`SESSION_COOKIE_SECURE=true` in production).

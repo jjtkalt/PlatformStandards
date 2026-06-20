@@ -1,0 +1,163 @@
+# Platform Standards Checklist
+
+Use this document when creating or aligning a WSGI application. Every item should be satisfied before production deployment.
+
+**Sources:** Decisions recorded in [ARCHITECTURE-DECISIONS.md](../ARCHITECTURE-DECISIONS.md). Reference implementations: CVGBudget, CVGReimbursement (2026-06 `PlatformStandards` branch).
+
+---
+
+## 1. Repository layout
+
+```
+<repo>/
+├── app/
+│   ├── __init__.py          # create_app(), blueprints, /manual.html route
+│   ├── config.py            # Config / Development / Production / Test
+│   ├── static/css/base.css
+│   ├── static/css/manual.css   # optional tab chrome for manual.html
+│   └── templates/
+├── migrations/              # NNN_description.sql only
+├── packaging/               # systemd, nginx, RPM, cloudflare
+├── scripts/                 # env loader, migrate, check_mariadb, sync_requirements
+├── tests/                   # pytest integration suite
+├── manual.html              # tabbed end-user manual
+├── wsgi.py                  # exposes `app`
+├── .env.example
+├── LICENSE
+├── README.md
+├── CHANGELOG.md
+├── SECURITY.md
+├── pytest.ini
+└── requirements.txt
+```
+
+---
+
+## 2. Install paths
+
+| Resource | Path |
+|----------|------|
+| Application | `/opt/<app>/` |
+| Virtualenv | `/opt/<app>/venv/` |
+| Config | `/etc/<app>/<app>.conf` |
+| Logs | `/var/log/<app>/` (when file logging used) |
+| Runtime socket | `/run/<app>/<app>.sock` |
+| Uploads/instance | `/var/lib/<app>/` (if needed) |
+
+Replace `<app>` with a short slug (`cvgbudget`, `reimbursement`, `os_pariah`).
+
+---
+
+## 3. Environment
+
+- Format: `KEY=value` dotenv (not INI `[sections]`).
+- Load order: process env → project `.env` → `/etc/<app>/<app>.conf` (`setdefault`).
+- Implement `scripts/<app>_env.py` with `load_*_dotenv()` and `get_*_db_connection()`.
+- Secrets never committed; `.env` gitignored.
+
+Standard DB keys: `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`.
+
+---
+
+## 4. Database migrations
+
+- **No Flask-Migrate / Alembic in production.**
+- Files: `migrations/001_*.sql`, `002_*.sql`, … sorted by filename.
+- Tracker table: `schema_versions(version VARCHAR UNIQUE, applied_at)`.
+- Runner: `scripts/migrate.py` (see [templates/scripts/migrate.py](../templates/scripts/migrate.py)).
+- systemd `ExecStartPre=/opt/<app>/venv/bin/python /opt/<app>/scripts/migrate.py`.
+
+Fresh dev DB: optional `scripts/bootstrap_dev_db.sql` with `CREATE DATABASE` for local use only.
+
+---
+
+## 5. systemd service
+
+See [templates/packaging/app.service](../templates/packaging/app.service).
+
+Required:
+
+- `After=network.target mariadb.service`
+- `User=<app>`, `Group=nginx`
+- `WorkingDirectory=/opt/<app>/`
+- `EnvironmentFile=/etc/<app>/<app>.conf`
+- `RuntimeDirectory=<app>`
+- Three `ExecStartPre` scripts
+- Gunicorn: `--bind unix:/run/<app>/<app>.sock`, `--forwarded-allow-ips="127.0.0.1"`, `-m 007`, `wsgi:app`
+- `Restart=always`
+
+Scheduled jobs: oneshot `.service` + `.timer` units (not Celery).
+
+---
+
+## 6. Nginx + Cloudflare + HTTPS origin
+
+See [templates/packaging/nginx-app.conf](../templates/packaging/nginx-app.conf).
+
+**Cloudflare SSL mode:** Full (strict) — valid certificate on origin.
+
+- Port 80 → redirect to HTTPS.
+- Port 443 with TLS 1.2+ on origin.
+- `include /etc/nginx/conf.d/cloudflare-real-ip.conf;`
+- `$forwarded_proto` from `$http_x_forwarded_proto` with `$scheme` fallback.
+- Static: `alias /opt/<app>/app/static/;`
+- Proxy to unix socket with `X-Forwarded-Proto`, `X-Real-IP`, `X-Forwarded-For`.
+
+Refresh Cloudflare IPs periodically ([templates/packaging/update-cloudflare-ips.sh](../templates/packaging/update-cloudflare-ips.sh)).
+
+Production: Flask `ProxyFix` when behind reverse proxy.
+
+---
+
+## 7. CSS and branding
+
+- Primary file: `app/static/css/base.css`.
+- Use CSS custom properties; see [BRANDING.md](BRANDING.md).
+- Avoid inline `style=` in templates except rare unavoidable cases.
+- Manual tabs: `manual.css` using same tokens.
+
+---
+
+## 8. Documentation split
+
+| Audience | Location |
+|----------|----------|
+| Developers / admins | `README.md`, `CHANGELOG.md`, `SECURITY.md`, `docs/DEPLOYMENT.md`, `docs/OPERATIONS.md` |
+| End users | `manual.html` (tabbed, `/manual.html`) |
+
+Do not store versioned user help in the database unless product-specific policy content requires it.
+
+---
+
+## 9. Testing
+
+See [TESTING.md](TESTING.md).
+
+- pytest with `tests/conftest.py` providing `app` and `client`.
+- SQLAlchemy apps: `TestConfig` + in-memory SQLite + seed helpers.
+- PyMySQL apps: mock connection or test MariaDB fixture.
+- Mock SMTP/email only at import boundaries.
+- CI: `.github/workflows/ci-tests.yml` running `pytest -v tests/`.
+
+---
+
+## 10. RPM packaging (openSUSE)
+
+See [templates/packaging/app.spec](../templates/packaging/app.spec).
+
+- `%pre`: create system user.
+- `%install`: copy to `/opt/<app>/`, config template to `/etc/<app>/`, systemd, nginx.
+- `%post`: create venv, `pip install -r requirements.txt`, `chown`, `daemon-reload`.
+- Target: openSUSE Leap 16 (adjust Python `Requires`).
+
+---
+
+## 11. License
+
+CONvergence/CVG applications: **GNU GPL v3** (`LICENSE` file at repo root).
+
+---
+
+## Alignment prompt (for AI assistants)
+
+> Align this repository to PlatformStandards: `/opt/<app>/`, raw SQL migrations, HTTPS Cloudflare origin, `base.css` tokens, tabbed `manual.html`, integration pytest, RPM spec. No business logic changes.

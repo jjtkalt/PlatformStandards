@@ -1,0 +1,14 @@
+# Reference sources
+
+Standards in this repository were derived from the following projects and documents during the June 2026 platform alignment.
+
+| Source | Path / URL | What we took |
+|--------|------------|--------------|
+| OS-Pariah-Portal | `/home/tskeeley/Documents/Repos/OS-Pariah-Portal` | `scripts/migrate.py`, systemd pre-start chain, dev docs depth, RPM spec pattern |
+| CVGBudget | `/home/tskeeley/Documents/Repos/CVG/CVGBudget` | Tabbed `manual.html`, PyMySQL app layout |
+| CVGReimbursement | `/home/tskeeley/Documents/Repos/CVG/CVGReimbursment` | Integration pytest, worker timers, SQLAlchemy app patterns |
+| CONvergence Branding Guide | https://www.convergenceevents.org/wp-origin/uploads/2015/02/ConvergenceBrandingGuide_2016.pdf | Purple `#92278f`, green `#8dc63f`, typography |
+| Cloudflare | https://www.cloudflare.com/ips-v4 | Origin real-IP ranges in `cloudflare-real-ip.conf` |
+| Team decisions | 2026-06-20 conversation | `/opt/<app>/`, HTTPS origin, drop Flask-Migrate, no business logic changes during alignment |
+
+When updating standards, edit [ARCHITECTURE-DECISIONS.md](../ARCHITECTURE-DECISIONS.md) and this file together.

@@ -1,0 +1,37 @@
+# Bootstrap a new WSGI app (Platform Standards)
+
+Use this prompt when starting a new Flask/Python WSGI project:
+
+---
+
+Bootstrap a new WSGI web application following **PlatformStandards** at `/home/tskeeley/Documents/Repos/PlatformStandards`.
+
+Read first:
+- `docs/STANDARDS.md`
+- `ARCHITECTURE-DECISIONS.md`
+- Copy templates from `templates/`
+
+Requirements:
+- Install root `/opt/<app-slug>/`, config `/etc/<app-slug>/<app-slug>.conf`
+- Raw SQL migrations + `scripts/migrate.py` + `schema_versions` (no Flask-Migrate)
+- systemd + Gunicorn unix socket + nginx with **HTTPS origin** and Cloudflare Full (strict)
+- `app/static/css/base.css` with CONvergence tokens (#92278f, #8dc63f) unless non-CVG app
+- Tabbed `manual.html` at `/manual.html` for end-user docs
+- Dev docs: README, CHANGELOG, SECURITY, docs/DEPLOYMENT.md
+- Integration pytest (mock email only)
+- RPM spec for openSUSE Leap 16
+- GPL-3 LICENSE for CVG/CONvergence apps
+
+App details:
+- **Name:** [YOUR APP NAME]
+- **Slug:** [app-slug]
+- **Hostname:** [app.example.org]
+- **Purpose:** [one paragraph]
+
+Do not add business logic beyond a health route and placeholder manual until specified.
+
+---
+
+## Shorter alignment prompt (existing repo)
+
+> Align this repository to PlatformStandards on branch `PlatformStandards`. HTTPS Cloudflare-to-origin. No business logic changes. Commit when done.

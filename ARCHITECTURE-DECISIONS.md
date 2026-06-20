@@ -1,0 +1,196 @@
+# Architecture Decision Record
+
+This document captures **why** platform standards exist, not just what they are. When a future project questions a choice, start here.
+
+## ADR-001: Install root `/opt/<app>/`
+
+**Status:** Accepted  
+**Date:** 2026-06-20  
+**Context:** CVG apps used mixed paths (`/srv/www/...`, project-relative static). OS-Pariah-Portal uses `/opt/os_pariah/`.  
+**Decision:** All WSGI apps install application code under `/opt/<app>/`.  
+**Rationale:**
+
+- Predictable layout across products and distros.
+- Matches FHS expectations for optional/third-party software.
+- Simplifies RPM `%files`, systemd `WorkingDirectory`, and nginx `alias` paths.
+- Easier documentation: one pattern for admins.
+
+**Consequences:** Existing deployments must relocate app trees and update nginx/systemd paths once.
+
+**Sources:** OS-Pariah-Portal `packaging/os-pariah.spec`; team preference during 2026-06 platform alignment.
+
+---
+
+## ADR-002: Raw SQL migrations with `migrate.py`
+
+**Status:** Accepted  
+**Date:** 2026-06-20  
+**Context:** CVGReimbursement used Flask-Migrate/Alembic; CVGBudget used manual `mysql < file.sql`; OS-Pariah-Portal uses numbered SQL + `schema_versions`.  
+**Decision:** Use `migrations/NNN_description.sql` applied by `scripts/migrate.py`, tracked in `schema_versions`. Run via systemd `ExecStartPre`.  
+**Rationale:**
+
+- Same operational model across all apps (including Pariah).
+- No Alembic/Python migration code in production startup path.
+- SQL files are reviewable by DBAs and diff cleanly in PRs.
+- Idempotent re-runs prevented by `schema_versions`, not by ORM magic.
+
+**Consequences:** SQLAlchemy apps keep ORM for runtime but schema changes are hand-authored SQL. Alembic autogenerate is not used.
+
+**Sources:** OS-Pariah-Portal `scripts/migrate.py`; preference to remove `flask db upgrade` from pre-start.
+
+---
+
+## ADR-003: Single stylesheet `app/static/css/base.css`
+
+**Status:** Accepted  
+**Date:** 2026-06-20  
+**Context:** Apps used `central.css`, `style.css`, or inline template styles.  
+**Decision:** One primary stylesheet at `app/static/css/base.css`. Manual pages may add `manual.css` for tab chrome only.  
+**Rationale:**
+
+- Re-branding requires editing tokens in one file.
+- Minimal inline `style=` attributes in templates.
+- Nginx serves static files directly from `/opt/<app>/app/static/`.
+
+**Sources:** OS-Pariah-Portal CSS variable pattern; team preference for `base.css` name.
+
+---
+
+## ADR-004: CONvergence branding tokens
+
+**Status:** Accepted  
+**Date:** 2026-06-20  
+**Context:** Apps used ad hoc purples (#4a148c) and blues inconsistent with org identity.  
+**Decision:** CSS custom properties derived from the [CONvergence Branding Guide (2016)](https://www.convergenceevents.org/wp-origin/uploads/2015/02/ConvergenceBrandingGuide_2016.pdf):
+
+| Token | Value | Guide reference |
+|-------|-------|-----------------|
+| `--brand-purple` | `#92278f` | Purple (Pantone 368C) |
+| `--brand-green` | `#8dc63f` | Green |
+| `--primary` | `var(--brand-purple)` | Primary actions, headers |
+| `--accent` | `var(--brand-green)` | Highlights, success accents |
+| Body font | Arial, Myriad Pro fallbacks | Text section |
+
+**Rationale:** Consistent public-facing identity; token-based CSS enables fast theme updates without template edits.
+
+**Consequences:** Non-CVG apps may override `:root` tokens but should keep the same variable *names*.
+
+---
+
+## ADR-005: Tabbed `manual.html` for end-user documentation
+
+**Status:** Accepted  
+**Date:** 2026-06-20  
+**Context:** CVGBudget has an excellent tabbed manual. CVGReimbursement used DB-backed `/guides/`. OS-Pariah-Portal uses DB policies for grid legal content.  
+**Decision:**
+
+- **End-user manuals:** static tabbed `manual.html` served at `/manual.html` (CVGBudget pattern).
+- **Developer/ops docs:** markdown in repo (`README`, `CHANGELOG`, `SECURITY`, `docs/DEPLOYMENT.md`) — Pariah depth.
+- **Policy/legal/grid content:** remains product-specific (Pariah policies table; not part of platform standard).
+
+**Rationale:** Manuals are versioned with code, printable, and don’t require DB seeding for basic help. Tab UX is proven in Budget.
+
+**Sources:** CVGBudget `manual.html`; discussion 2026-06-20.
+
+---
+
+## ADR-006: Integration-first pytest
+
+**Status:** Accepted  
+**Date:** 2026-06-20  
+**Context:** OS-Pariah-Portal mocks DB pools heavily. CVGReimbursement uses real SQLAlchemy + in-memory SQLite and minimal mocking.  
+**Decision:** Default test style exercises routes and DB through Flask `test_client()`. Mock only external I/O (SMTP/email). Use `TestConfig` with in-memory SQLite for SQLAlchemy apps; targeted config subclasses per module when needed.  
+**Rationale:** Tests catch real integration bugs; avoids false confidence from over-mocked units.
+
+**Sources:** CVGReimbursement `tests/conftest.py` and suite.
+
+---
+
+## ADR-007: RPM packaging for openSUSE
+
+**Status:** Accepted  
+**Date:** 2026-06-20  
+**Context:** Manual git pulls on servers are error-prone; Pariah already ships `os-pariah.spec`.  
+**Decision:** Production CVG apps include `packaging/<app>.spec` targeting **openSUSE Leap 16** (adjust Python `Requires` per distro). RPM installs code, env template, systemd units, nginx snippets.  
+**Rationale:** Repeatable installs, `%post` venv setup, aligned with Pariah operations without requiring containers.
+
+**Sources:** OS-Pariah-Portal `packaging/os-pariah.spec`.
+
+---
+
+## ADR-008: Cloudflare with HTTPS origin (last-mile TLS)
+
+**Status:** Accepted  
+**Date:** 2026-06-20  
+**Context:** Some configs terminated TLS only at Cloudflare (origin HTTP). User requires **encrypted Cloudflare-to-origin**.  
+**Decision:**
+
+- Cloudflare SSL mode: **Full (strict)** with valid origin certificate.
+- Origin nginx listens on **443** with TLS; port 80 redirects to HTTPS.
+- Include `cloudflare-real-ip.conf` (`CF-Connecting-IP`, `set_real_ip_from` ranges).
+- Set `$forwarded_proto` from `$http_x_forwarded_proto` with fallback to `$scheme`.
+- Gunicorn: `--forwarded-allow-ips="127.0.0.1"`; Flask `ProxyFix` in production.
+
+**Rationale:** TLS on the last mile; correct secure cookies and CSRF behind proxies.
+
+**Sources:** CVG nginx snippets; user requirement 2026-06-20.
+
+---
+
+## ADR-009: systemd + Gunicorn conventions
+
+**Status:** Accepted  
+**Date:** 2026-06-20  
+**Decision:**
+
+| Setting | Value |
+|---------|--------|
+| Socket | `unix:/run/<app>/<app>.sock` |
+| User | `<app>` dedicated user |
+| Group | `nginx` (socket readability) |
+| `RuntimeDirectory` | `<app>` |
+| Pre-start | `sync_requirements.py`, `check_mariadb.py`, `migrate.py` |
+| WSGI target | `wsgi:app` |
+| umask | `007` |
+| Restart | `always` |
+| After | `network.target mariadb.service` |
+
+Workers: systemd oneshot + timer (not Celery) for scheduled jobs.
+
+**Sources:** OS-Pariah-Portal `packaging/pariah.service`; CVGReimbursement timer pattern.
+
+---
+
+## ADR-010: Environment file layout
+
+**Status:** Accepted  
+**Date:** 2026-06-20  
+**Decision:**
+
+- Production: `/etc/<app>/<app>.conf` (KEY=value dotenv, not INI sections).
+- Development: project-root `.env`.
+- Load order: existing process env → project `.env` → system conf (`setdefault`, never override).
+- Shared helper: `scripts/<app>_env.py` used by wsgi, migrate, workers, CLI.
+
+**Sources:** OS-Pariah-Portal `scripts/pariah_env.py`, `.env.example`.
+
+---
+
+## ADR-011: No business-logic changes during platform alignment
+
+**Status:** Accepted  
+**Date:** 2026-06-20  
+**Decision:** Infrastructure, packaging, docs presentation, CSS, and migration tooling may change; approval workflows, API contracts, and domain rules must not.  
+**Rationale:** Single production instances; reduce regression risk during standardization.
+
+---
+
+## Rejected alternatives
+
+| Alternative | Why rejected |
+|-------------|--------------|
+| Flask-Migrate in production | Inconsistent with Pariah; user preference for SQL runner |
+| HTTP-only origin behind CF | Loses last-mile TLS |
+| `/srv/www/` install root | Less consistent than `/opt/` across platforms |
+| DB-backed user guides | Budget manual UX preferred; version with code |
+| Docker-first deployment | User preference for RPM on openSUSE without mandatory containers |

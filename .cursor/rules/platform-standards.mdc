@@ -1,0 +1,36 @@
+---
+description: Platform standards for WSGI apps (deploy, migrations, CSS, tests, RPM)
+globs:
+  - "**/*"
+alwaysApply: false
+---
+
+# Platform Standards
+
+When the user references PlatformStandards or asks to align a WSGI app, read and follow:
+
+`/home/tskeeley/Documents/Repos/PlatformStandards/docs/STANDARDS.md`
+`/home/tskeeley/Documents/Repos/PlatformStandards/ARCHITECTURE-DECISIONS.md`
+
+## Mandatory patterns
+
+- Install: `/opt/<app>/`, config `/etc/<app>/<app>.conf`
+- Migrations: `migrations/*.sql` + `scripts/migrate.py` (never Flask-Migrate in pre-start)
+- CSS: `app/static/css/base.css` with shared tokens; minimal inline styles
+- User manual: tabbed `manual.html` at `/manual.html`
+- Tests: integration-first pytest; mock SMTP/email only
+- TLS: HTTPS on origin; Cloudflare Full (strict); `cloudflare-real-ip.conf`
+- systemd: ExecStartPre sync_requirements, check_mariadb, migrate; `Group=nginx`; `Restart=always`
+- Packaging: `packaging/` directory with RPM spec for openSUSE when deploying to CVG infra
+
+## Do not
+
+- Change business logic during platform-only tasks
+- Use HTTP-only origin behind Cloudflare
+- Store versioned user help in DB when `manual.html` suffices
+
+## Reference repos (2026-06)
+
+- CVGBudget — PyMySQL + manual + RPM
+- CVGReimbursement — SQLAlchemy + integration tests + workers
+- OS-Pariah-Portal — dev documentation depth

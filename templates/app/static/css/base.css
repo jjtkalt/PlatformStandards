@@ -1,0 +1,85 @@
+/* Platform base stylesheet — copy to app/static/css/base.css */
+
+:root {
+    --brand-purple: #92278f;
+    --brand-green: #8dc63f;
+    --primary: var(--brand-purple);
+    --primary-hover: #7a1f78;
+    --accent: var(--brand-green);
+    --bg-color: #f8fafc;
+    --bg-hover: #f1f5f9;
+    --surface: #ffffff;
+    --text-main: #1e293b;
+    --text-muted: #64748b;
+    --text-on-primary: #ffffff;
+    --border-color: #e2e8f0;
+    --success: var(--brand-green);
+    --success-bg: #dcfce7;
+    --success-text: #166534;
+    --danger: #ef4444;
+    --danger-hover: #b91c1c;
+    --danger-bg: #fee2e2;
+    --danger-text: #991b1b;
+    --warning: #f59e0b;
+    --warning-bg: #fef3c7;
+    --info: #2563eb;
+    --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.1);
+    --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
+    --font-body: Arial, "Myriad Pro", Helvetica, sans-serif;
+}
+
+html, body {
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-body);
+    background: var(--bg-color);
+    color: var(--text-main);
+    line-height: 1.45;
+}
+
+header {
+    background: var(--primary);
+    color: var(--text-on-primary);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+}
+
+header a:not(.btn) { color: var(--text-on-primary); text-decoration: none; }
+
+.btn {
+    display: inline-block;
+    padding: 0.4rem 0.85rem;
+    border-radius: 4px;
+    border: 1px solid transparent;
+    background: var(--info);
+    color: #fff;
+    text-decoration: none;
+    cursor: pointer;
+    font: inherit;
+}
+.btn-outline {
+    background: transparent;
+    border-color: rgba(255, 255, 255, 0.75);
+    color: var(--text-on-primary);
+}
+.btn-danger { background: var(--danger); }
+.card {
+    background: var(--surface);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 1rem;
+    box-shadow: var(--shadow-sm);
+}
+.flash { padding: 0.75rem 1rem; margin: 0.5rem 0; border-radius: 4px; }
+.flash-error { background: var(--danger-bg); color: var(--danger-text); }
+.flash-info { background: #e0f2fe; color: #075985; }
+
+table { width: 100%; border-collapse: collapse; background: var(--surface); }
+th, td { border: 1px solid var(--border-color); padding: 0.5rem 0.75rem; vertical-align: top; }
+th { background: var(--bg-hover); text-align: left; }
+
+main { max-width: 1100px; margin: 0 auto; padding: 1rem; }
