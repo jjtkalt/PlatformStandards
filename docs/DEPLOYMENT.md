@@ -13,7 +13,8 @@ Replace `<app>`, `<App Name>`, and example hostnames before use.
 
 ```bash
 sudo rpm -Uvh <app>-1.0.0-1.x86_64.rpm
-sudo vi /etc/<app>/<app>.conf    # DB credentials, SECRET_KEY, ADMIN_PASSWORD
+sudo vi /etc/<app>/<app>.conf    # DB credentials, ADMIN_PASSWORD, SMTP, etc.
+# SECRET_KEY auto-generated in /etc/<app>/secrets on first service start
 sudo systemctl enable --now <app>
 sudo nginx -t && sudo systemctl reload nginx
 ```
@@ -36,7 +37,7 @@ sudo systemctl enable --now <app>
 
 ## Database
 
-Migrations run automatically on service start (schema, seed data, and bootstrap admin). Manual run:
+Migrations run automatically on service start (secrets file, schema, seed data, bootstrap admin where applicable). Manual run:
 
 ```bash
 cd /opt/<app>
@@ -50,6 +51,10 @@ CREATE DATABASE <dbname> CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER '<user>'@'localhost' IDENTIFIED BY '...';
 GRANT ALL ON <dbname>.* TO '<user>'@'localhost';
 ```
+
+**Secrets:** Back up `/etc/<app>/secrets` separately from MariaDB dumps. To rotate `SECRET_KEY`: stop service, delete the secrets file, start service.
+
+**HA:** Inject the same `SECRET_KEY` via process environment on all nodes, or share the secrets file mount.
 
 ## Cloudflare origin HTTPS
 

@@ -17,9 +17,12 @@ _PROJECT_ENV = os.path.join(_PROJECT_ROOT, ".env")
 
 
 def load_app_dotenv():
-    """System config first, then project .env (both may load; later keys do not override)."""
+    """System config, secrets file, then project .env (setdefault; process env wins)."""
+    from ensure_secrets import load_secrets_file, resolve_secrets_path  # noqa: PLC0415
+
     if os.path.exists(_SYSTEM_CONF):
         load_dotenv(_SYSTEM_CONF)
+    load_secrets_file(resolve_secrets_path())
     load_dotenv(_PROJECT_ENV)
 
 

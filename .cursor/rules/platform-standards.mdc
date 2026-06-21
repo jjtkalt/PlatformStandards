@@ -14,8 +14,8 @@ When the user references PlatformStandards or asks to align a WSGI app, read and
 
 ## Mandatory patterns
 
-- Install: `/opt/<app>/`, config `/etc/<app>/<app>.conf`
-- Migrations: `migrations/*.sql` + `scripts/migrate.py` + `ensure_bootstrap_admin()` (never Flask-Migrate in pre-start)
+- Install: `/opt/<app>/`, config `/etc/<app>/<app>.conf`, secrets `/etc/<app>/secrets`
+- Migrations: `migrations/*.sql` + `scripts/migrate.py` + `ensure_secret_key()` + `ensure_bootstrap_admin()` (never Flask-Migrate in pre-start)
 - CSS: `app/static/css/base.css` with shared tokens; minimal inline styles
 - User manual: tabbed `manual.html` at `/manual.html`
 - Tests: integration-first pytest; mock SMTP/email only

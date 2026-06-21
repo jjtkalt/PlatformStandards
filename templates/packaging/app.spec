@@ -52,6 +52,7 @@ cp packaging/cloudflare-real-ip.conf %{buildroot}/etc/nginx/conf.d/
 /opt/APP_SLUG/venv/bin/pip install --upgrade pip
 /opt/APP_SLUG/venv/bin/pip install -r /opt/APP_SLUG/requirements.txt
 chown -R APP_SLUG:APP_SLUG /opt/APP_SLUG /var/log/APP_SLUG
+install -d -m 0750 -o APP_SLUG -g APP_SLUG /etc/APP_SLUG
 systemctl daemon-reload
 nginx -t && systemctl reload nginx.service || echo "Fix nginx manually"
 

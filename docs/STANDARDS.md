@@ -18,7 +18,7 @@ Use this document when creating or aligning a WSGI application. Every item shoul
 │   └── templates/
 ├── migrations/              # NNN_description.sql only
 ├── packaging/               # systemd, nginx, RPM, cloudflare
-├── scripts/                 # env loader, migrate, check_mariadb, sync_requirements
+├── scripts/                 # env loader, ensure_secrets, migrate, check_mariadb, sync_requirements
 ├── tests/                   # pytest integration suite
 ├── manual.html              # tabbed end-user manual
 ├── wsgi.py                  # exposes `app`
@@ -40,6 +40,7 @@ Use this document when creating or aligning a WSGI application. Every item shoul
 | Application | `/opt/<app>/` |
 | Virtualenv | `/opt/<app>/venv/` |
 | Config | `/etc/<app>/<app>.conf` |
+| Secrets | `/etc/<app>/secrets` (auto-generated; not shipped in RPM) |
 | Logs | `/var/log/<app>/` (when file logging used) |
 | Runtime socket | `/run/<app>/<app>.sock` |
 | Uploads/instance | `/var/lib/<app>/` (if needed) |
@@ -48,12 +49,24 @@ Replace `<app>` with a short slug (`cvgbudget`, `reimbursement`, `os_pariah`).
 
 ---
 
-## 3. Environment
+## 3. Environment and secrets
 
 - Format: `KEY=value` dotenv (not INI `[sections]`).
-- Load order: process env → project `.env` → `/etc/<app>/<app>.conf` (`setdefault`).
+- **Config file** `/etc/<app>/<app>.conf`: non-secret settings (`DB_*`, `FLASK_ENV`, `ADMIN_PASSWORD`, SMTP host, etc.). Shipped as `%config(noreplace)` in RPM.
+- **Secrets file** `/etc/<app>/secrets`: `SECRET_KEY` only (mode `0600`). **Not** shipped in RPM; created by `scripts/migrate.py` via [templates/scripts/ensure_secrets.py](../templates/scripts/ensure_secrets.py).
+- **Dev fallback:** project-root `.secrets` when `/etc/<app>/` does not exist.
+- Load order: process env → `/etc/<app>/<app>.conf` → secrets file → project `.env` (all `setdefault`; process env always wins).
+- Also load secrets in `wsgi.py` / `env_bootstrap` before `create_app()` (systemd may not re-read files created during the same `ExecStartPre`).
 - Implement `scripts/<app>_env.py` with `load_*_dotenv()` and `get_*_db_connection()`.
-- Secrets never committed; `.env` gitignored.
+- Gitignore: `.env`, `.secrets`. Never commit secrets.
+
+**`migrate.py` startup:** call `ensure_secret_key()` before DB work.
+
+**Rotation:** stop service → delete secrets file → start service (invalidates all sessions).
+
+**Backups:** include secrets file in ops backups **separately** from MariaDB dumps.
+
+**HA / containers:** every node needs the same `SECRET_KEY` (shared mount, config management, or inject via process environment / orchestrator secret — env override skips auto-generation).
 
 Standard DB keys: `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`.
 
@@ -65,6 +78,7 @@ Standard DB keys: `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`.
 - Files: `migrations/001_*.sql` for fresh installs (schema + baseline seed data in one file when wiping legacy systems).
 - Tracker table: `schema_versions(version VARCHAR UNIQUE, applied_at)`.
 - Runner: `scripts/migrate.py` (see [templates/scripts/migrate.py](../templates/scripts/migrate.py)).
+- **First step:** `ensure_secret_key()` creates `/etc/<app>/secrets` when missing.
 - After SQL migrations, `migrate.py` calls **`ensure_bootstrap_admin()`**: create-if-missing admin user from `ADMIN_USERNAME` / `ADMIN_PASSWORD` in config (default password `changeme` when unset). Idempotent on every service start — self-healing if the admin row is missing.
 - systemd `EnvironmentFile` must load **before** `ExecStartPre` migrate so bootstrap reads production credentials.
 - Optional Flask CLI `seed-admin` (or equivalent) for **password reset** only — not a required install step.
@@ -86,6 +100,7 @@ Required:
 - `User=<app>`, `Group=nginx`
 - `WorkingDirectory=/opt/<app>/`
 - `EnvironmentFile=/etc/<app>/<app>.conf`
+- `EnvironmentFile=-/etc/<app>/secrets`
 - `RuntimeDirectory=<app>`
 - Three `ExecStartPre` scripts
 - Gunicorn: `--bind unix:/run/<app>/<app>.sock`, `--forwarded-allow-ips="127.0.0.1"`, `-m 007`, `wsgi:app`

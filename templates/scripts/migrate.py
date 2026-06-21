@@ -17,6 +17,7 @@ if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
 from app_env import get_app_db_connection  # noqa: E402  # rename module per app
+from ensure_secrets import ensure_secret_key  # noqa: E402
 
 
 def init_migration_table(conn):
@@ -73,6 +74,7 @@ def ensure_bootstrap_admin(conn):
 
 def apply_migrations():
     os.chdir(_PROJECT_ROOT)
+    ensure_secret_key()
     conn = get_app_db_connection(multi_statements=True)
     try:
         init_migration_table(conn)

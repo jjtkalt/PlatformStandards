@@ -170,11 +170,12 @@ Workers: systemd oneshot + timer (not Celery) for scheduled jobs.
 **Decision:**
 
 - Production: `/etc/<app>/<app>.conf` (KEY=value dotenv, not INI sections).
-- Development: project-root `.env`.
-- Load order: existing process env → project `.env` → system conf (`setdefault`, never override).
-- Shared helper: `scripts/<app>_env.py` used by wsgi, migrate, workers, CLI.
+- Production secrets: `/etc/<app>/secrets` (auto-generated `SECRET_KEY`; see **ADR-013**).
+- Development: project-root `.env` and `.secrets` fallback.
+- Load order: existing process env → system conf → secrets file → project `.env` (`setdefault`, never override).
+- Shared helpers: `scripts/<app>_env.py`, `scripts/ensure_secrets.py` used by wsgi, migrate, workers, CLI.
 
-**Sources:** OS-Pariah-Portal `scripts/pariah_env.py`, `.env.example`.
+**Sources:** OS-Pariah-Portal `scripts/pariah_env.py`, `.env.example`; CVGReimbursement/CVGBudget `ensure_secrets.py` (2026-06).
 
 ---
 
@@ -212,6 +213,37 @@ Workers: systemd oneshot + timer (not Celery) for scheduled jobs.
 
 ---
 
+## ADR-013: Auto-generated secrets file
+
+**Status:** Accepted  
+**Date:** 2026-06-21  
+**Context:** Requiring admins to paste `SECRET_KEY` into `/etc/<app>/<app>.conf` led to weak values, omitted keys, and secrets baked into config templates/container images. Storing signing keys in the database was rejected (ADR-012 discussion); hard-coded SQL hashes were rejected for bootstrap passwords.  
+**Decision:**
+
+- Keep `SECRET_KEY` out of the main config file and database.
+- `scripts/migrate.py` calls **`ensure_secret_key()`** on every run: if `SECRET_KEY` is not in the process environment and `/etc/<app>/secrets` does not exist, generate a 256-bit hex key, write `SECRET_KEY=…` atomically (mode `0600`), owned by the app user.
+- Dev fallback: project-root `.secrets` when `/etc/<app>/` is absent.
+- Load secrets in `<app>_env.py` and `wsgi` bootstrap **before** `create_app()`, plus optional `EnvironmentFile=-/etc/<app>/secrets` in systemd.
+- Process environment override always wins (supports future orchestrator/Vault/K8s secret injection without code changes).
+
+**Rationale:**
+
+- Strong per-installation keys without admin action.
+- Config file safe to ship in RPM/images; secrets file is runtime-only.
+- **Rotation:** delete secrets file and restart — new key, all sessions invalidated, workers reload.
+- Signing material stays separate from DB (preserves option for field-level encryption keys later).
+- Same self-healing/idempotent pattern as ADR-012 bootstrap admin.
+
+**Consequences:**
+
+- Ops backups must include the secrets file **separately** from MariaDB dumps.
+- HA: all app nodes must share one key (shared mount, sync, or env inject) — document in deployment guides.
+- Do not ship `secrets` in RPM `%files`; `%post` ensures `/etc/<app>/` exists with `0750` app ownership.
+
+**Sources:** CVGReimbursement and CVGBudget `scripts/ensure_secrets.py` (2026-06).
+
+---
+
 ## Rejected alternatives
 
 | Alternative | Why rejected |
@@ -223,3 +255,5 @@ Workers: systemd oneshot + timer (not Celery) for scheduled jobs.
 | Docker-first deployment | User preference for RPM on openSUSE without mandatory containers |
 | Hard-coded password hash in SQL | Werkzeug algorithm changes break login; cannot use `ADMIN_PASSWORD` from conf |
 | Required `seed-admin` CLI on install | Extra manual step; not self-healing if admin row is missing |
+| Manual `SECRET_KEY` in config file | Weak values; secrets in baked images; DB-stored signing key rejected |
+| DB-stored `SECRET_KEY` | DB backup compromise enables session forgery; bootstrap ordering complexity |
