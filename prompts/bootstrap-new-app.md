@@ -14,6 +14,7 @@ Read first:
 Requirements:
 - Install root `/opt/<app-slug>/`, config `/etc/<app-slug>/<app-slug>.conf`
 - Raw SQL migrations + `scripts/migrate.py` + `schema_versions` (no Flask-Migrate)
+- `migrate.py` must include `ensure_bootstrap_admin()` (create-if-missing from `ADMIN_*` env)
 - systemd + Gunicorn unix socket + nginx with **HTTPS origin** and Cloudflare Full (strict)
 - `app/static/css/base.css` with CONvergence tokens (#92278f, #8dc63f) unless non-CVG app
 - Tabbed `manual.html` at `/manual.html` for end-user docs

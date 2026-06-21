@@ -13,7 +13,7 @@ Replace `<app>`, `<App Name>`, and example hostnames before use.
 
 ```bash
 sudo rpm -Uvh <app>-1.0.0-1.x86_64.rpm
-sudo vi /etc/<app>/<app>.conf    # DB credentials, SECRET_KEY
+sudo vi /etc/<app>/<app>.conf    # DB credentials, SECRET_KEY, ADMIN_PASSWORD
 sudo systemctl enable --now <app>
 sudo nginx -t && sudo systemctl reload nginx
 ```
@@ -36,7 +36,7 @@ sudo systemctl enable --now <app>
 
 ## Database
 
-Migrations run automatically on service start. Manual run:
+Migrations run automatically on service start (schema, seed data, and bootstrap admin). Manual run:
 
 ```bash
 cd /opt/<app>

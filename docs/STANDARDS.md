@@ -62,12 +62,17 @@ Standard DB keys: `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`.
 ## 4. Database migrations
 
 - **No Flask-Migrate / Alembic in production.**
-- Files: `migrations/001_*.sql`, `002_*.sql`, … sorted by filename.
+- Files: `migrations/001_*.sql` for fresh installs (schema + baseline seed data in one file when wiping legacy systems).
 - Tracker table: `schema_versions(version VARCHAR UNIQUE, applied_at)`.
 - Runner: `scripts/migrate.py` (see [templates/scripts/migrate.py](../templates/scripts/migrate.py)).
+- After SQL migrations, `migrate.py` calls **`ensure_bootstrap_admin()`**: create-if-missing admin user from `ADMIN_USERNAME` / `ADMIN_PASSWORD` in config (default password `changeme` when unset). Idempotent on every service start — self-healing if the admin row is missing.
+- systemd `EnvironmentFile` must load **before** `ExecStartPre` migrate so bootstrap reads production credentials.
+- Optional Flask CLI `seed-admin` (or equivalent) for **password reset** only — not a required install step.
 - systemd `ExecStartPre=/opt/<app>/venv/bin/python /opt/<app>/scripts/migrate.py`.
 
 Fresh dev DB: optional `scripts/bootstrap_dev_db.sql` with `CREATE DATABASE` for local use only.
+
+Config keys: `ADMIN_USERNAME` (default `admin`), `ADMIN_PASSWORD` (strong value in production).
 
 ---
 

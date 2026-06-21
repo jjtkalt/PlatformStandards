@@ -12,7 +12,7 @@ When working on a WSGI app that follows this platform, read these files **in ord
 |------|------|
 | Install root | `/opt/<app>/` |
 | Config | `/etc/<app>/<app>.conf` + project `.env` for dev |
-| Migrations | `migrations/*.sql` + `scripts/migrate.py` + `schema_versions` |
+| Migrations | `migrations/*.sql` + `scripts/migrate.py` + `schema_versions` + `ensure_bootstrap_admin()` |
 | Pre-start | `sync_requirements.py`, `check_mariadb.py`, `migrate.py` |
 | WSGI | `wsgi:app` on unix socket `/run/<app>/<app>.sock` |
 | CSS | `app/static/css/base.css` with shared tokens |

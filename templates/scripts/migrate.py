@@ -3,10 +3,13 @@
 Copy to scripts/migrate.py and replace:
   - import from your scripts/<app>_env module
   - banner print string
+  - ensure_bootstrap_admin() table/column names if your schema differs
 """
 import glob
 import os
 import sys
+
+from werkzeug.security import generate_password_hash
 
 _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 _PROJECT_ROOT = os.path.dirname(_SCRIPT_DIR)
@@ -34,6 +37,38 @@ def get_applied_migrations(conn):
     with conn.cursor() as cursor:
         cursor.execute("SELECT version FROM schema_versions")
         return {row["version"] for row in cursor.fetchall()}
+
+
+def ensure_bootstrap_admin(conn):
+    """Create the bootstrap admin user when missing (reads ADMIN_* from env)."""
+    username = os.environ.get("ADMIN_USERNAME", "admin")
+    password = os.environ.get("ADMIN_PASSWORD") or "changeme"
+
+    with conn.cursor() as cursor:
+        cursor.execute("SELECT id FROM users WHERE username = %s", (username,))
+        if cursor.fetchone():
+            print(f"Bootstrap admin {username!r} already exists; skipping.")
+            return
+
+        cursor.execute("SELECT id FROM roles WHERE name = %s", ("admin",))
+        role_row = cursor.fetchone()
+        if role_row is None:
+            print("WARNING: admin role missing; cannot create bootstrap user.")
+            return
+
+        cursor.execute(
+            """
+            INSERT INTO users (username, full_name, password_hash, is_active, created_at)
+            VALUES (%s, %s, %s, 1, UTC_TIMESTAMP())
+            """,
+            (username, f"Bootstrap {username}", generate_password_hash(password)),
+        )
+        cursor.execute(
+            "INSERT INTO user_roles (user_id, role_id) VALUES (%s, %s)",
+            (conn.insert_id(), role_row["id"]),
+        )
+    conn.commit()
+    print(f"Bootstrap admin user {username!r} created.")
 
 
 def apply_migrations():
@@ -66,6 +101,7 @@ def apply_migrations():
             conn.commit()
             print(f"Successfully applied {filename}.")
 
+        ensure_bootstrap_admin(conn)
         print("Database is fully up to date!")
     except Exception as exc:
         print(f"CRITICAL ERROR: Migration failed: {exc}")

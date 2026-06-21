@@ -38,6 +38,8 @@ This document captures **why** platform standards exist, not just what they are.
 
 **Sources:** OS-Pariah-Portal `scripts/migrate.py`; preference to remove `flask db upgrade` from pre-start.
 
+See also **ADR-012** for bootstrap admin creation in `migrate.py`.
+
 ---
 
 ## ADR-003: Single stylesheet `app/static/css/base.css`
@@ -185,6 +187,31 @@ Workers: systemd oneshot + timer (not Celery) for scheduled jobs.
 
 ---
 
+## ADR-012: Bootstrap admin via `migrate.py`
+
+**Status:** Accepted  
+**Date:** 2026-06-21  
+**Context:** Fresh installs required a separate `flask seed-admin` step after SQL migrations. CVGBudget embedded a hard-coded password hash in SQL (`cfo` / `changeme`), which is brittle when Werkzeug hash algorithms change and cannot read `ADMIN_PASSWORD` from `/etc/<app>/<app>.conf`.  
+**Decision:** After applying SQL migrations, `scripts/migrate.py` runs **`ensure_bootstrap_admin()`**: if no user exists for `ADMIN_USERNAME` (default `admin`), insert the user and admin role link using `generate_password_hash()` on `ADMIN_PASSWORD` from the environment, or `changeme` when unset. Skip silently when the user already exists (does not reset passwords on restart).  
+**Rationale:**
+
+- **Self-healing:** Missing bootstrap admin is recreated on the next service start without manual intervention.
+- **Single install path:** Edit config → start service. No separate CLI step required for first login.
+- **Env-driven production password:** systemd loads `EnvironmentFile` before `ExecStartPre`, so production uses `ADMIN_PASSWORD` from conf automatically.
+- **No brittle SQL hashes:** Password hashing stays in Python with the same Werkzeug version as the app.
+- **Idempotent:** Existing admins are untouched; safe to run on every restart.
+
+**Consequences:**
+
+- Apps must seed the `admin` role in the initial SQL migration (or equivalent) before bootstrap runs.
+- Default dev password is `changeme` when `ADMIN_PASSWORD` is unset — document and change in production.
+- Optional `flask seed-admin` (or similar) remains for **password reset** from config, not first-time bootstrap.
+- Apps without RBAC/users tables adapt or omit `ensure_bootstrap_admin()`.
+
+**Sources:** CVGReimbursement `scripts/migrate.py` (2026-06); team preference during migration simplification.
+
+---
+
 ## Rejected alternatives
 
 | Alternative | Why rejected |
@@ -194,3 +221,5 @@ Workers: systemd oneshot + timer (not Celery) for scheduled jobs.
 | `/srv/www/` install root | Less consistent than `/opt/` across platforms |
 | DB-backed user guides | Budget manual UX preferred; version with code |
 | Docker-first deployment | User preference for RPM on openSUSE without mandatory containers |
+| Hard-coded password hash in SQL | Werkzeug algorithm changes break login; cannot use `ADMIN_PASSWORD` from conf |
+| Required `seed-admin` CLI on install | Extra manual step; not self-healing if admin row is missing |
