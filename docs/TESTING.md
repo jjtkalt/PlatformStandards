@@ -48,10 +48,14 @@ Do **not** mock: QBO payload builders (test pure functions), status display logi
 
 ## CI
 
-`.github/workflows/ci-tests.yml`:
+See [CI.md](CI.md). Copy [templates/.github/workflows/ci-tests.yml](../templates/.github/workflows/ci-tests.yml) to `.github/workflows/ci-tests.yml`.
+
+Minimum job:
 
 ```yaml
-on: [push, pull_request]
+permissions:
+  contents: read
+  actions: write
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -59,10 +63,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.13"
+          python-version: "3.13"  # match packaging/app.spec
+          cache: pip
       - run: pip install -r requirements.txt
       - run: pytest -v tests/
 ```
+
+Optional release workflow: [release-rpm.yml](../templates/.github/workflows/release-rpm.yml).
 
 ## What not to test in platform alignment
 

@@ -9,6 +9,7 @@ Bootstrap a new WSGI web application following **PlatformStandards** at `/home/t
 Read first:
 - `docs/STANDARDS.md`
 - `ARCHITECTURE-DECISIONS.md`
+- `docs/CI.md`
 - Copy templates from `templates/`
 
 Requirements:
@@ -20,6 +21,7 @@ Requirements:
 - Tabbed `manual.html` at `/manual.html` for end-user docs
 - Dev docs: README, CHANGELOG, SECURITY, docs/DEPLOYMENT.md
 - Integration pytest (mock email only)
+- `.github/workflows/ci-tests.yml` (required); optional `release-rpm.yml` for GitHub Release RPMs
 - RPM spec for openSUSE Leap 16
 - GPL-3 LICENSE for CVG/CONvergence apps
 

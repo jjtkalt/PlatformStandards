@@ -19,6 +19,7 @@ When the user references PlatformStandards or asks to align a WSGI app, read and
 - CSS: `app/static/css/base.css` with shared tokens; minimal inline styles
 - User manual: tabbed `manual.html` at `/manual.html`
 - Tests: integration-first pytest; mock SMTP/email only
+- CI: `.github/workflows/ci-tests.yml` required; optional `release-rpm.yml`
 - TLS: HTTPS on origin; Cloudflare Full (strict); `cloudflare-real-ip.conf`
 - systemd: ExecStartPre sync_requirements, check_mariadb, migrate; `Group=nginx`; `Restart=always`
 - Packaging: `packaging/` directory with RPM spec for openSUSE when deploying to CVG infra

@@ -1,0 +1,82 @@
+# Optional — copy when the app publishes signed RPMs to GitHub Releases.
+# Replace APP_SLUG, RPM_SPEC_PATH, and TARBALL_PREFIX before use.
+#
+# Required repo secrets (when GPG signing is enabled):
+#   GPG_PRIVATE_KEY, GPG_PASSPHRASE
+#
+# Release tags: v1.2.3 (leading "v" is stripped for RPM Version).
+
+name: openSUSE RPM Build
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write  # attach RPM assets to the published release
+
+jobs:
+  build-rpm:
+    runs-on: ubuntu-latest
+    container:
+      image: opensuse/leap:16  # match target deploy OS; adjust if needed (e.g. 15.6)
+
+    steps:
+      - name: Install build tools
+        run: |
+          zypper refresh
+          zypper install -y git tar gzip rsync rpm-build rpmdevtools sed
+
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Prepare RPM environment
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          APP_VERSION="${TAG#v}"
+          echo "Building version: $APP_VERSION"
+
+          rpmdev-setuptree
+          STAGING="/tmp/APP_SLUG-${APP_VERSION}"
+          mkdir -p "$STAGING"
+          rsync -a --exclude='.git' --exclude='.github' ./ "$STAGING/"
+
+          # Optional: stamp runtime version from the release tag (app-specific).
+          # printf '%s\n' '__version__ = "%s"' "$APP_VERSION" > "$STAGING/app/version.py"
+
+          tar -czvf "$HOME/rpmbuild/SOURCES/APP_SLUG-${APP_VERSION}.tar.gz" \
+            -C /tmp "APP_SLUG-${APP_VERSION}"
+
+          cp packaging/APP_SLUG.spec "$HOME/rpmbuild/SPECS/"
+          sed -i "s/^Version:.*/Version: ${APP_VERSION}/" "$HOME/rpmbuild/SPECS/APP_SLUG.spec"
+
+      - name: Compile RPM
+        run: |
+          rpmbuild -ba \
+            --define "build_number ${{ github.run_number }}" \
+            "$HOME/rpmbuild/SPECS/APP_SLUG.spec"
+
+      # Optional GPG signing — remove this step if you distribute unsigned RPMs internally.
+      - name: Sign RPM
+        env:
+          GPG_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASS: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          mkdir -p ~/.gnupg
+          chmod 700 ~/.gnupg
+          echo "use-agent" > ~/.gnupg/gpg.conf
+          echo "pinentry-mode loopback" >> ~/.gnupg/gpg.conf
+          echo "allow-loopback-pinentry" > ~/.gnupg/gpg-agent.conf
+          gpg-agent --daemon
+          echo "$GPG_KEY" | gpg --batch --yes --import
+          KEY_ID=$(gpg --list-keys --with-colons | awk -F: '/^pub:/ { print $5; exit }')
+          echo "%_signature gpg" > ~/.rpmmacros
+          echo "%_gpg_name $KEY_ID" >> ~/.rpmmacros
+          echo "%__gpg_sign_cmd %{__gpg} --batch --no-verbose --no-armor --pinentry-mode loopback --passphrase $GPG_PASS -u %{_gpg_name} -sbo %{__signature_filename} --digest-algo sha256 %{__plaintext_filename}" >> ~/.rpmmacros
+          rpmsign --addsign "$HOME/rpmbuild/RPMS/x86_64/"*.rpm
+
+      - name: Attach RPM to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: /github/home/rpmbuild/RPMS/x86_64/APP_SLUG-*.rpm

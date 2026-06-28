@@ -118,6 +118,8 @@ See also **ADR-012** for bootstrap admin creation in `migrate.py`.
 
 **Sources:** OS-Pariah-Portal `packaging/os-pariah.spec`.
 
+See also **ADR-014** for automated RPM build/release via GitHub Actions.
+
 ---
 
 ## ADR-008: Cloudflare with HTTPS origin (last-mile TLS)
@@ -244,6 +246,35 @@ Workers: systemd oneshot + timer (not Celery) for scheduled jobs.
 
 ---
 
+## ADR-014: GitHub Actions CI and release workflows
+
+**Status:** Accepted  
+**Date:** 2026-06-21  
+**Context:** Platform standards required pytest and RPM specs but did not define how to run tests on every PR or build native openSUSE packages. OS-Pariah-Portal already had `ci-tests.yml` and `release-rpm.yml`; CVGBudget had CI only; CVGReimbursement had neither.  
+**Decision:**
+
+- **Required:** `.github/workflows/ci-tests.yml` on every aligned repo — Ubuntu runner, `pytest -v tests/`, least-privilege `permissions` (`contents: read`, `actions: write` for pip cache), triggers on `main`/`develop` push and PRs to `main`.
+- **Optional:** `.github/workflows/release-rpm.yml` for apps that publish RPMs to GitHub Releases — build inside `opensuse/leap` container, version from release tag `vX.Y.Z`, attach artifact to release; GPG signing via repo secrets when distributing publicly.
+- Templates in `templates/.github/workflows/`; full guide in `docs/CI.md`.
+
+**Rationale:**
+
+- Catches regressions before merge without requiring MariaDB in CI (tests use SQLite/mocks per app).
+- Native openSUSE container matches production RPM target (ADR-007); avoids “built on Ubuntu, fails on Leap” surprises.
+- Release workflow automates what Pariah already proved manually.
+- Explicit permissions reduce token exposure vs default `GITHUB_TOKEN` write-all.
+
+**Consequences:**
+
+- New repos copy workflows from PlatformStandards templates during bootstrap.
+- Python version in CI must match `Requires` in the RPM spec.
+- GPG secrets are optional; unsigned RPM step can be removed for internal-only grids.
+- MariaDB-in-CI remains optional and out of scope for mandatory alignment.
+
+**Sources:** OS-Pariah-Portal `.github/workflows/`; CVGBudget `ci-tests.yml` (2026-06).
+
+---
+
 ## Rejected alternatives
 
 | Alternative | Why rejected |
@@ -257,3 +288,5 @@ Workers: systemd oneshot + timer (not Celery) for scheduled jobs.
 | Required `seed-admin` CLI on install | Extra manual step; not self-healing if admin row is missing |
 | Manual `SECRET_KEY` in config file | Weak values; secrets in baked images; DB-stored signing key rejected |
 | DB-stored `SECRET_KEY` | DB backup compromise enables session forgery; bootstrap ordering complexity |
+| CI only on release tags | Regressions merge to main undetected; Pariah/CVG preference for PR gates |
+| RPM built on Ubuntu runner | Missing Leap macros/libs; native container matches deploy OS |

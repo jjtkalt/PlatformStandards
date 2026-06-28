@@ -19,6 +19,7 @@ Use this document when creating or aligning a WSGI application. Every item shoul
 ├── migrations/              # NNN_description.sql only
 ├── packaging/               # systemd, nginx, RPM, cloudflare
 ├── scripts/                 # env loader, ensure_secrets, migrate, check_mariadb, sync_requirements
+├── .github/workflows/       # ci-tests.yml (required); release-rpm.yml (optional)
 ├── tests/                   # pytest integration suite
 ├── manual.html              # tabbed end-user manual
 ├── wsgi.py                  # exposes `app`
@@ -157,7 +158,7 @@ See [TESTING.md](TESTING.md).
 - SQLAlchemy apps: `TestConfig` + in-memory SQLite + seed helpers.
 - PyMySQL apps: mock connection or test MariaDB fixture.
 - Mock SMTP/email only at import boundaries.
-- CI: `.github/workflows/ci-tests.yml` running `pytest -v tests/`.
+- **CI (required):** `.github/workflows/ci-tests.yml` — see [CI.md](CI.md) and [templates/.github/workflows/ci-tests.yml](../templates/.github/workflows/ci-tests.yml).
 
 ---
 
@@ -169,10 +170,22 @@ See [templates/packaging/app.spec](../templates/packaging/app.spec).
 - `%install`: copy to `/opt/<app>/`, config template to `/etc/<app>/`, systemd, nginx.
 - `%post`: create venv, `pip install -r requirements.txt`, `chown`, `daemon-reload`.
 - Target: openSUSE Leap 16 (adjust Python `Requires`).
+- **Release CI (optional):** `.github/workflows/release-rpm.yml` when publishing RPMs via GitHub Releases — see [CI.md](CI.md).
 
 ---
 
-## 11. License
+## 11. Continuous integration
+
+See [CI.md](CI.md).
+
+| Workflow | Required | Purpose |
+|----------|----------|---------|
+| `ci-tests.yml` | **Yes** | `pytest -v tests/` on push/PR |
+| `release-rpm.yml` | No | Build/sign/attach RPM on published release |
+
+---
+
+## 12. License
 
 CONvergence/CVG applications: **GNU GPL v3** (`LICENSE` file at repo root).
 
@@ -180,4 +193,4 @@ CONvergence/CVG applications: **GNU GPL v3** (`LICENSE` file at repo root).
 
 ## Alignment prompt (for AI assistants)
 
-> Align this repository to PlatformStandards: `/opt/<app>/`, raw SQL migrations, HTTPS Cloudflare origin, `base.css` tokens, tabbed `manual.html`, integration pytest, RPM spec. No business logic changes.
+> Align this repository to PlatformStandards: `/opt/<app>/`, raw SQL migrations, HTTPS Cloudflare origin, `base.css` tokens, tabbed `manual.html`, integration pytest, `ci-tests.yml`, RPM spec. No business logic changes.

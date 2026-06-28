@@ -9,8 +9,9 @@ This repository is the **source of truth** for how new projects should be struct
 1. Read [docs/STANDARDS.md](docs/STANDARDS.md) for the full checklist.
 2. Read [ARCHITECTURE-DECISIONS.md](ARCHITECTURE-DECISIONS.md) for *why* these choices exist.
 3. Copy templates from [templates/](templates/) into a new repository.
-4. Use [prompts/bootstrap-new-app.md](prompts/bootstrap-new-app.md) when asking Cursor to scaffold a project.
-5. Enable the Cursor rule in [.cursor/rules/platform-standards.mdc](.cursor/rules/platform-standards.mdc).
+4. Add [docs/CI.md](docs/CI.md) workflows (`.github/workflows/ci-tests.yml` required).
+5. Use [prompts/bootstrap-new-app.md](prompts/bootstrap-new-app.md) when asking Cursor to scaffold a project.
+6. Enable the Cursor rule in [.cursor/rules/platform-standards.mdc](.cursor/rules/platform-standards.mdc).
 
 ## Repository layout
 
@@ -20,7 +21,7 @@ PlatformStandards/
 ├── ARCHITECTURE-DECISIONS.md # Decision log with rationale
 ├── README.md                 # This file
 ├── docs/                     # Human-readable standards
-├── templates/                # Copy-paste starters for new apps
+├── templates/                # Copy-paste starters (incl. .github/workflows/)
 ├── prompts/                  # Saved prompts for AI assistance
 └── .cursor/rules/            # Cursor rule for automatic guidance
 ```
@@ -33,6 +34,7 @@ PlatformStandards/
 | Tabbed end-user manual | CVGBudget `manual.html` |
 | Integration pytest style | CVGReimbursement `tests/` |
 | RPM + systemd packaging | OS-Pariah-Portal `packaging/os-pariah.spec` |
+| GitHub CI + release RPM | OS-Pariah-Portal `.github/workflows/` |
 
 ## License
 

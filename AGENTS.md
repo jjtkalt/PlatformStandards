@@ -4,7 +4,8 @@ When working on a WSGI app that follows this platform, read these files **in ord
 
 1. [docs/STANDARDS.md](docs/STANDARDS.md) — mandatory checklist
 2. [ARCHITECTURE-DECISIONS.md](ARCHITECTURE-DECISIONS.md) — rationale
-3. [templates/](templates/) — copy-paste starters
+3. [docs/CI.md](docs/CI.md) — GitHub Actions workflows
+4. [templates/](templates/) — copy-paste starters
 
 ## Non-negotiables
 
@@ -19,6 +20,7 @@ When working on a WSGI app that follows this platform, read these files **in ord
 | User manual | Tabbed `manual.html` at `/manual.html` |
 | Dev docs | `README`, `CHANGELOG`, `SECURITY`, `docs/DEPLOYMENT.md` |
 | Tests | Integration-first; mock email/SMTP only |
+| CI | **Required** `.github/workflows/ci-tests.yml`; optional `release-rpm.yml` — see [docs/CI.md](docs/CI.md) |
 | TLS | HTTPS on origin; Cloudflare Full (strict); include `cloudflare-real-ip.conf` |
 | Package | RPM spec for openSUSE when deploying to CVG infrastructure |
 
@@ -32,7 +34,7 @@ When working on a WSGI app that follows this platform, read these files **in ord
 
 - **CVGBudget** — PyMySQL app, manual, RPM, migrations
 - **CVGReimbursement** — SQLAlchemy app, integration tests, workers/timers
-- **OS-Pariah-Portal** — dev doc depth (do not change without request)
+- **OS-Pariah-Portal** — dev doc depth, GitHub CI + release RPM workflows (do not change without request)
 
 ## Prompt for new projects
 
