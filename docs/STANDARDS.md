@@ -24,12 +24,15 @@ Use this document when creating or aligning a WSGI application. Every item shoul
 ├── manual.html              # tabbed end-user manual
 ├── wsgi.py                  # exposes `app`
 ├── .env.example
+├── .pre-commit-config.yaml  # Ruff lint/format hooks
+├── pyproject.toml           # [tool.ruff] lint/format config (may also hold pytest config)
 ├── LICENSE
 ├── README.md
 ├── CHANGELOG.md
 ├── SECURITY.md
 ├── pytest.ini
-└── requirements.txt
+├── requirements.txt
+└── requirements-dev.txt     # dev tooling (ruff, pytest); optional if kept in requirements.txt
 ```
 
 ---
@@ -185,7 +188,26 @@ See [CI.md](CI.md).
 
 ---
 
-## 12. License
+## 12. Linting and formatting
+
+See [LINTING.md](LINTING.md).
+
+- Tool: **Ruff** for both linting and formatting (single config, single toolchain).
+- Config lives in `pyproject.toml` under `[tool.ruff]` — copy from [templates/pyproject.toml](../templates/pyproject.toml).
+- Line length **88**; formatter (`ruff format`) owns wrapping, so `E501` is ignored by the linter.
+- Rule set: `E`, `F`, `W`, `I`, `UP`, `B`, `SIM`, `C4`. (Naming `N`, docstrings `D`, and security `S` are opt-in per repo, not part of the shared baseline.)
+- Pin the same Ruff version in `.pre-commit-config.yaml`, `requirements-dev.txt`, and CI.
+- **Enforcement (both required):**
+  - Pre-commit hook — copy [templates/.pre-commit-config.yaml](../templates/.pre-commit-config.yaml); run `pre-commit install`.
+  - CI `lint` job in `ci-tests.yml` running `ruff check` + `ruff format --check` (see [CI.md](CI.md)).
+- Static type checking (mypy) is **not** required yet — deferred until codebases are annotated (ADR-015).
+- `migrations/` and virtualenvs are excluded from Ruff.
+
+Commit the tooling config and the initial mechanical format pass **separately** from any behavioral change.
+
+---
+
+## 13. License
 
 CONvergence/CVG applications: **GNU GPL v3** (`LICENSE` file at repo root).
 
@@ -193,4 +215,4 @@ CONvergence/CVG applications: **GNU GPL v3** (`LICENSE` file at repo root).
 
 ## Alignment prompt (for AI assistants)
 
-> Align this repository to PlatformStandards: `/opt/<app>/`, raw SQL migrations, HTTPS Cloudflare origin, `base.css` tokens, tabbed `manual.html`, integration pytest, `ci-tests.yml`, RPM spec. No business logic changes.
+> Align this repository to PlatformStandards: `/opt/<app>/`, raw SQL migrations, HTTPS Cloudflare origin, `base.css` tokens, tabbed `manual.html`, integration pytest, Ruff lint/format (`pyproject.toml` + pre-commit + CI `lint` job), `ci-tests.yml`, RPM spec. No business logic changes.

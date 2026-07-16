@@ -8,17 +8,25 @@ GitHub Actions workflows for platform WSGI apps. Templates live in [templates/.g
 
 ## Required: `ci-tests.yml`
 
-Every aligned repository **must** include `.github/workflows/ci-tests.yml` copied from [ci-tests.yml](../templates/.github/workflows/ci-tests.yml).
+Every aligned repository **must** include `.github/workflows/ci-tests.yml` copied from [ci-tests.yml](../templates/.github/workflows/ci-tests.yml). It runs two jobs: `lint` and `test`.
 
 | Behavior | Standard |
 |----------|----------|
 | Triggers | Push to `main` and `develop`; pull requests targeting `main` |
 | Runner | `ubuntu-latest` |
 | Python | Match `Requires` in `packaging/<app>.spec` (default **3.13**) |
+| Lint command | `ruff check` + `ruff format --check` |
 | Test command | `pytest -v tests/` |
 | Permissions | `contents: read`, `actions: write` (pip cache only) |
 
 Tests run without MariaDB by default (in-memory SQLite or mocked DB pools). An optional MariaDB service job is **not** required for platform alignment.
+
+### Lint job
+
+The `lint` job installs Ruff and runs `ruff check --output-format=github .` (annotates
+findings inline on PRs) and `ruff format --check .` (fails without modifying files when code
+is unformatted). Pin the Ruff version to match `.pre-commit-config.yaml` and
+`requirements-dev.txt`. See [LINTING.md](LINTING.md) and **ADR-015**.
 
 ### Dependencies
 

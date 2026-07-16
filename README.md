@@ -10,8 +10,9 @@ This repository is the **source of truth** for how new projects should be struct
 2. Read [ARCHITECTURE-DECISIONS.md](ARCHITECTURE-DECISIONS.md) for *why* these choices exist.
 3. Copy templates from [templates/](templates/) into a new repository.
 4. Add [docs/CI.md](docs/CI.md) workflows (`.github/workflows/ci-tests.yml` required).
-5. Use [prompts/bootstrap-new-app.md](prompts/bootstrap-new-app.md) when asking Cursor to scaffold a project.
-6. Enable the Cursor rule in [.cursor/rules/platform-standards.mdc](.cursor/rules/platform-standards.mdc).
+5. Adopt [docs/LINTING.md](docs/LINTING.md) (Ruff lint/format via `pyproject.toml` + pre-commit).
+6. Use [prompts/bootstrap-new-app.md](prompts/bootstrap-new-app.md) when asking Cursor to scaffold a project.
+7. Enable the Cursor rule in [.cursor/rules/platform-standards.mdc](.cursor/rules/platform-standards.mdc).
 
 ## Repository layout
 

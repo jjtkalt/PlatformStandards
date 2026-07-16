@@ -275,6 +275,37 @@ Workers: systemd oneshot + timer (not Celery) for scheduled jobs.
 
 ---
 
+## ADR-015: Ruff for linting and formatting
+
+**Status:** Accepted  
+**Date:** 2026-07-16  
+**Context:** No platform-wide code-style standard existed. CVGBudget, CVGReimbursement, and OS-Pariah-Portal each relied on manual style with no linter or formatter config, so contributions drifted and reviews spent effort on formatting. The Python ecosystem now has multiple options: the legacy `flake8` + `black` + `isort` stack, `pylint`, and **Ruff** (a single Rust-based tool that both lints and formats).  
+**Decision:** Use **Ruff** for both linting and formatting across all platform apps.
+
+- Config in `pyproject.toml` under `[tool.ruff]` (copy from `templates/pyproject.toml`).
+- Line length **88**; formatter (`ruff format`, Black-compatible) owns wrapping, so the linter ignores `E501`.
+- Baseline rule set: `E`, `F`, `W`, `I`, `UP`, `B`, `SIM`, `C4`. Opinionated groups (naming `N`, docstrings `D`, security `S`) are opt-in per repo to keep the contribution barrier low.
+- Enforced in **both** a pre-commit hook and a CI `lint` job; the Ruff version is pinned identically in `.pre-commit-config.yaml`, `requirements-dev.txt`, and CI.
+- `migrations/` and virtualenvs are excluded.
+- Static type checking (mypy) is **deferred** — codebases are largely unannotated, so enforcing types now would add noise without proportional benefit. Revisit as an advisory (non-blocking) check later.
+
+**Rationale:**
+
+- **One tool, one config:** replaces flake8, isort, pyupgrade, bugbear, and a separate formatter — less to install, learn, and keep in sync.
+- **Speed:** Ruff is 10–100x faster than the legacy stack, so pre-commit and CI stay fast.
+- **Low contribution barrier:** a contributor fixing one issue runs `ruff format .` and `ruff check --fix .` and is done; CI runs the identical commands.
+- **Autofix:** most findings (imports, many `UP`/`SIM`/`C4`) fix automatically.
+
+**Consequences:**
+
+- Each repo adds `pyproject.toml` `[tool.ruff]`, `.pre-commit-config.yaml`, a pinned `ruff` dev dependency, and a CI `lint` job.
+- Adopting on an existing repo produces a large one-time mechanical format diff; commit it separately from behavioral changes.
+- `target-version` must match the app's Python (`py313` default; `py312` for OS-Pariah until it bumps).
+
+**Sources:** Platform linting decision 2026-07-16; Ruff adopted as CVG/OS-Pariah standard.
+
+---
+
 ## Rejected alternatives
 
 | Alternative | Why rejected |
@@ -290,3 +321,7 @@ Workers: systemd oneshot + timer (not Celery) for scheduled jobs.
 | DB-stored `SECRET_KEY` | DB backup compromise enables session forgery; bootstrap ordering complexity |
 | CI only on release tags | Regressions merge to main undetected; Pariah/CVG preference for PR gates |
 | RPM built on Ubuntu runner | Missing Leap macros/libs; native container matches deploy OS |
+| flake8 + black + isort stack | More tools to install/sync; slower; Ruff covers all three in one binary |
+| pylint as primary linter | Slow, noisy defaults; Ruff's bugbear/simplify rules cover the high-value checks |
+| Enforcing mypy now | Codebases largely unannotated; upfront cost without proportional benefit (revisit later) |
+| Line length 120 / 100 | 88 is the Ruff/Black zero-config default; avoids a project-specific override |

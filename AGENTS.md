@@ -20,7 +20,8 @@ When working on a WSGI app that follows this platform, read these files **in ord
 | User manual | Tabbed `manual.html` at `/manual.html` |
 | Dev docs | `README`, `CHANGELOG`, `SECURITY`, `docs/DEPLOYMENT.md` |
 | Tests | Integration-first; mock email/SMTP only |
-| CI | **Required** `.github/workflows/ci-tests.yml`; optional `release-rpm.yml` — see [docs/CI.md](docs/CI.md) |
+| Lint/format | **Ruff** (lint + format), config in `pyproject.toml`; pre-commit + CI `lint` job — see [docs/LINTING.md](docs/LINTING.md) |
+| CI | **Required** `.github/workflows/ci-tests.yml` (`lint` + `test` jobs); optional `release-rpm.yml` — see [docs/CI.md](docs/CI.md) |
 | TLS | HTTPS on origin; Cloudflare Full (strict); include `cloudflare-real-ip.conf` |
 | Package | RPM spec for openSUSE when deploying to CVG infrastructure |
 

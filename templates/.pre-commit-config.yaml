@@ -1,0 +1,17 @@
+# Shared pre-commit hooks for platform WSGI apps.
+#
+# Setup:
+#   pip install pre-commit
+#   pre-commit install
+#   pre-commit run --all-files
+#
+# Keep `rev` pinned to the SAME Ruff version as requirements-dev.txt and the CI lint job so
+# local commits and CI never disagree. Latest release: https://github.com/astral-sh/ruff-pre-commit/releases
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.15.22
+    hooks:
+      # Lint (with autofix), then format. Order matters: fix first, format last.
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
