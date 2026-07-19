@@ -1,7 +1,10 @@
 [Unit]
 Description=APP_NAME (Gunicorn)
 After=network.target mariadb.service
-Before=APP_SLUG-worker-*.timer
+# Package-owned timers/services: list here so enable --now APP_SLUG activates them.
+# Do not document separate systemctl enable for each timer (PlatformStandards §5 / ADR-009).
+Before=APP_SLUG-cloudflare-ip.timer
+Requires=APP_SLUG-cloudflare-ip.timer
 
 [Service]
 User=APP_SLUG

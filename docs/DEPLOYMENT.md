@@ -28,9 +28,10 @@ sudo cp -r app scripts migrations wsgi.py requirements.txt manual.html /opt/<app
 python3 -m venv /opt/<app>/venv
 /opt/<app>/venv/bin/pip install -r /opt/<app>/requirements.txt
 sudo cp .env.example /etc/<app>/<app>.conf
-sudo cp packaging/<app>.service /usr/lib/systemd/system/
+sudo cp packaging/<app>.service packaging/<app>-cloudflare-ip.service \
+        packaging/<app>-cloudflare-ip.timer /usr/lib/systemd/system/
 sudo cp packaging/<app>.conf /etc/nginx/vhosts.d/
-sudo cp packaging/cloudflare-real-ip.conf /etc/nginx/conf.d/
+sudo cp packaging/<app>-cloudflare-ip.conf /etc/nginx/conf.d/
 sudo systemctl daemon-reload
 sudo systemctl enable --now <app>
 ```
@@ -60,7 +61,7 @@ GRANT ALL ON <dbname>.* TO '<user>'@'localhost';
 
 1. Install valid cert on origin (paths in `packaging/<app>.conf`).
 2. Cloudflare dashboard → SSL/TLS → **Full (strict)**.
-3. Refresh Cloudflare IP list: `sudo packaging/update-cloudflare-ips.sh` (or cron).
+3. Confirm `/etc/nginx/conf.d/<app>-cloudflare-ip.conf` is installed and included by the vhost. Enabling `<app>` also starts `<app>-cloudflare-ip.timer` (via master `Requires=`). One-shot: `systemctl start <app>-cloudflare-ip.service`.
 
 ## Verification
 

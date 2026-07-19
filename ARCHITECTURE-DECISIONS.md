@@ -126,18 +126,20 @@ See also **ADR-014** for automated RPM build/release via GitHub Actions.
 
 **Status:** Accepted  
 **Date:** 2026-06-20  
-**Context:** Some configs terminated TLS only at Cloudflare (origin HTTP). User requires **encrypted Cloudflare-to-origin**.  
+**Updated:** 2026-07-19  
+**Context:** Some configs terminated TLS only at Cloudflare (origin HTTP). User requires **encrypted Cloudflare-to-origin**. Visitor IP must be restored from `CF-Connecting-IP` for rate limits, bans, and audit.  
 **Decision:**
 
 - Cloudflare SSL mode: **Full (strict)** with valid origin certificate.
 - Origin nginx listens on **443** with TLS; port 80 redirects to HTTPS.
-- Include `cloudflare-real-ip.conf` (`CF-Connecting-IP`, `set_real_ip_from` ranges).
+- Own the real-IP snippet as `/etc/nginx/conf.d/<app>-cloudflare-ip.conf` (`CF-Connecting-IP`, `set_real_ip_from` ranges) and include it from the app vhost. Prefer an app-prefixed name so the package owns the file lifecycle (avoid a generic `cloudflare-real-ip.conf` shared with unrelated tooling).
+- Ship `scripts/update_cloudflare_real_ip.py` plus root oneshot `<app>-cloudflare-ip.service` and daily `<app>-cloudflare-ip.timer` to refresh Cloudflare published ranges (`ips-v4` / `ips-v6`), test with `nginx -t`, and reload. Soft-order with `After=nginx.service` (no hard require). Pull the timer in via the master unit’s `Before=` / `Requires=` (ADR-009) — do not rely on separately enabling the timer.
 - Set `$forwarded_proto` from `$http_x_forwarded_proto` with fallback to `$scheme`.
 - Gunicorn: `--forwarded-allow-ips="127.0.0.1"`; Flask `ProxyFix` in production.
 
-**Rationale:** TLS on the last mile; correct secure cookies and CSRF behind proxies.
+**Rationale:** TLS on the last mile; correct secure cookies and CSRF behind proxies; accurate client IPs for security controls.
 
-**Sources:** CVG nginx snippets; user requirement 2026-06-20.
+**Sources:** CVG nginx snippets; user requirement 2026-06-20; OS-Pariah-Portal `pariah-cloudflare-ip.*` + `update_cloudflare_real_ip.py` (2026-07-19).
 
 ---
 
@@ -145,6 +147,7 @@ See also **ADR-014** for automated RPM build/release via GitHub Actions.
 
 **Status:** Accepted  
 **Date:** 2026-06-20  
+**Updated:** 2026-07-19  
 **Decision:**
 
 | Setting | Value |
@@ -161,7 +164,9 @@ See also **ADR-014** for automated RPM build/release via GitHub Actions.
 
 Workers: systemd oneshot + timer (not Celery) for scheduled jobs.
 
-**Sources:** OS-Pariah-Portal `packaging/pariah.service`; CVGReimbursement timer pattern.
+**Packaged timers/services:** Any timer or oneshot that ships with the RPM and is part of normal operation must be listed on the master `<app>.service` in both `Before=` and `Requires=`. Worker/timer units set `Requires=<app>.service`. Operators enable only the master unit (`systemctl enable --now <app>`); do not document separate `enable` for each package timer. Example: `<app>-cloudflare-ip.timer` alongside log/calendar workers.
+
+**Sources:** OS-Pariah-Portal `packaging/pariah.service`; CVGReimbursement timer pattern; packaged-timer wiring lesson 2026-07-19.
 
 ---
 

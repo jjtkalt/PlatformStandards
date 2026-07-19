@@ -44,8 +44,10 @@ cp -r packaging/* %{buildroot}/opt/APP_SLUG/packaging/
 
 cp .env.example %{buildroot}/etc/APP_SLUG/APP_SLUG.conf
 cp packaging/APP_SLUG.service %{buildroot}/usr/lib/systemd/system/
+cp packaging/APP_SLUG-cloudflare-ip.service %{buildroot}/usr/lib/systemd/system/
+cp packaging/APP_SLUG-cloudflare-ip.timer %{buildroot}/usr/lib/systemd/system/
 cp packaging/APP_SLUG.conf %{buildroot}/etc/nginx/vhosts.d/
-cp packaging/cloudflare-real-ip.conf %{buildroot}/etc/nginx/conf.d/
+cp packaging/APP_SLUG-cloudflare-ip.conf %{buildroot}/etc/nginx/conf.d/
 
 %post
 /usr/bin/python3.13 -m venv /opt/APP_SLUG/venv
@@ -54,12 +56,18 @@ cp packaging/cloudflare-real-ip.conf %{buildroot}/etc/nginx/conf.d/
 chown -R APP_SLUG:APP_SLUG /opt/APP_SLUG /var/log/APP_SLUG
 install -d -m 0750 -o APP_SLUG -g APP_SLUG /etc/APP_SLUG
 systemctl daemon-reload
+# Drop pre-rename generic Cloudflare conf if present (avoid duplicate real_ip directives).
+if [ -f /etc/nginx/conf.d/cloudflare-real-ip.conf ]; then
+    rm -f /etc/nginx/conf.d/cloudflare-real-ip.conf
+fi
 nginx -t && systemctl reload nginx.service || echo "Fix nginx manually"
 
 %files
 /opt/APP_SLUG/
 %dir %attr(0755, APP_SLUG, APP_SLUG) /var/log/APP_SLUG/
 /usr/lib/systemd/system/APP_SLUG.service
+/usr/lib/systemd/system/APP_SLUG-cloudflare-ip.service
+/usr/lib/systemd/system/APP_SLUG-cloudflare-ip.timer
 %config(noreplace) /etc/nginx/vhosts.d/APP_SLUG.conf
-%config(noreplace) /etc/nginx/conf.d/cloudflare-real-ip.conf
+%config(noreplace) /etc/nginx/conf.d/APP_SLUG-cloudflare-ip.conf
 %config(noreplace) %attr(0640, APP_SLUG, APP_SLUG) /etc/APP_SLUG/APP_SLUG.conf

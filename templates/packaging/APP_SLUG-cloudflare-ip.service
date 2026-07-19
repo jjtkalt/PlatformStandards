@@ -1,0 +1,10 @@
+[Unit]
+Description=APP_NAME Cloudflare real-IP nginx conf updater
+After=network-online.target nginx.service
+Wants=network-online.target
+Requires=APP_SLUG.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/APP_SLUG
+ExecStart=/opt/APP_SLUG/venv/bin/python /opt/APP_SLUG/scripts/update_cloudflare_real_ip.py

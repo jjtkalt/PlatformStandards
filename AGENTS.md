@@ -22,8 +22,9 @@ When working on a WSGI app that follows this platform, read these files **in ord
 | Tests | Integration-first; mock email/SMTP only |
 | Lint/format | **Ruff** (lint + format), config in `pyproject.toml`; pre-commit + CI `lint` job — see [docs/LINTING.md](docs/LINTING.md) |
 | CI | **Required** `.github/workflows/ci-tests.yml` (`lint` + `test` jobs); optional `release-rpm.yml` — see [docs/CI.md](docs/CI.md) |
-| TLS | HTTPS on origin; Cloudflare Full (strict); include `cloudflare-real-ip.conf` |
+| TLS | HTTPS on origin; Cloudflare Full (strict); `<app>-cloudflare-ip.conf` + daily updater timer pulled in by master unit |
 | Package | RPM spec for openSUSE when deploying to CVG infrastructure |
+| Packaged timers | List on master `<app>.service` `Before=` / `Requires=`; do not separately enable each timer |
 
 ## Explicit exclusions
 

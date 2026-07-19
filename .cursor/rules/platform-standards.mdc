@@ -21,8 +21,8 @@ When the user references PlatformStandards or asks to align a WSGI app, read and
 - Tests: integration-first pytest; mock SMTP/email only
 - Lint/format: Ruff for both; config in `pyproject.toml` `[tool.ruff]` (line length 88; rules `E,F,W,I,UP,B,SIM,C4`); pre-commit + CI `lint` job
 - CI: `.github/workflows/ci-tests.yml` required (`lint` + `test` jobs); optional `release-rpm.yml`
-- TLS: HTTPS on origin; Cloudflare Full (strict); `cloudflare-real-ip.conf`
-- systemd: ExecStartPre sync_requirements, check_mariadb, migrate; `Group=nginx`; `Restart=always`
+- TLS: HTTPS on origin; Cloudflare Full (strict); `<app>-cloudflare-ip.conf` + `update_cloudflare_real_ip.py` / `<app>-cloudflare-ip.timer` (pulled in by master unit)
+- systemd: ExecStartPre sync_requirements, check_mariadb, migrate; `Group=nginx`; `Restart=always`; package timers on master `Before=` / `Requires=` (do not separately enable each timer)
 - Packaging: `packaging/` directory with RPM spec for openSUSE when deploying to CVG infra
 
 ## Do not

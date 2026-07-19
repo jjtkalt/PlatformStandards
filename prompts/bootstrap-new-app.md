@@ -18,6 +18,7 @@ Requirements:
 - Raw SQL migrations + `scripts/migrate.py` + `schema_versions` (no Flask-Migrate)
 - `migrate.py` must include `ensure_secret_key()` and `ensure_bootstrap_admin()` (when app has RBAC)
 - systemd + Gunicorn unix socket + nginx with **HTTPS origin** and Cloudflare Full (strict)
+- `<app>-cloudflare-ip.conf` + `scripts/update_cloudflare_real_ip.py` + `<app>-cloudflare-ip.timer` pulled in by master `Before=` / `Requires=` (do not separately enable package timers)
 - `app/static/css/base.css` with CONvergence tokens (#92278f, #8dc63f) unless non-CVG app
 - Tabbed `manual.html` at `/manual.html` for end-user docs
 - Dev docs: README, CHANGELOG, SECURITY, docs/DEPLOYMENT.md
