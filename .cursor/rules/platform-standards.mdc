@@ -7,10 +7,10 @@ alwaysApply: false
 
 # Platform Standards
 
-When the user references PlatformStandards or asks to align a WSGI app, read and follow:
+When the user references PlatformStandards or asks to align a WSGI app, read and follow from `https:/github.com/jjtkalt/PlatformStandards`:
 
-`/home/tskeeley/Documents/Repos/PlatformStandards/docs/STANDARDS.md`
-`/home/tskeeley/Documents/Repos/PlatformStandards/ARCHITECTURE-DECISIONS.md`
+`docs/STANDARDS.md`
+`ARCHITECTURE-DECISIONS.md`
 
 ## Mandatory patterns
 

@@ -2,7 +2,7 @@
 
 Use this document when creating or aligning a WSGI application. Every item should be satisfied before production deployment.
 
-**Sources:** Decisions recorded in [ARCHITECTURE-DECISIONS.md](../ARCHITECTURE-DECISIONS.md). Reference implementations: CVGBudget, CVGReimbursement (2026-06 `PlatformStandards` branch).
+**Sources:** Decisions recorded in [ARCHITECTURE-DECISIONS.md](../ARCHITECTURE-DECISIONS.md).
 
 ---
 

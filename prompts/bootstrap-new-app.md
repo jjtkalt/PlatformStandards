@@ -4,7 +4,7 @@ Use this prompt when starting a new Flask/Python WSGI project:
 
 ---
 
-Bootstrap a new WSGI web application following **PlatformStandards** at `/home/tskeeley/Documents/Repos/PlatformStandards`.
+Bootstrap a new WSGI web application following **PlatformStandards** at `https:/github.com/jjtkalt/PlatformStandards`.
 
 Read first:
 - `docs/STANDARDS.md`
