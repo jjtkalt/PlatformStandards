@@ -11,17 +11,20 @@ When the user references PlatformStandards or asks to align a WSGI app, read and
 
 `docs/STANDARDS.md`
 `ARCHITECTURE-DECISIONS.md`
+`docs/ERROR_PAGES.md`
 
 ## Mandatory patterns
 
 - Install: `/opt/<app>/`, config `/etc/<app>/<app>.conf`, secrets `/etc/<app>/secrets`
 - Migrations: `migrations/*.sql` + `scripts/migrate.py` + `ensure_secret_key()` + `ensure_bootstrap_admin()` (never Flask-Migrate in pre-start)
 - CSS: `app/static/css/base.css` with shared tokens; minimal inline styles
-- User manual: tabbed `manual.html` at `/manual.html`
+- Errors: three layers (client prevention → Flask Jinja handlers → Nginx `app/static/errors/`); see `docs/ERROR_PAGES.md` / ADR-016
+- User manual: `app/static/manual.html` at `/manual.html` via Nginx `location =` (Flask fallback optional for local dev)
 - Tests: integration-first pytest; mock SMTP/email only
 - Lint/format: Ruff for both; config in `pyproject.toml` `[tool.ruff]` (line length 88; rules `E,F,W,I,UP,B,SIM,C4`); pre-commit + CI `lint` job
 - CI: `.github/workflows/ci-tests.yml` required (`lint` + `test` jobs); optional `release-rpm.yml`
 - TLS: HTTPS on origin; Cloudflare Full (strict); `<app>-cloudflare-ip.conf` + `update_cloudflare_real_ip.py` / `<app>-cloudflare-ip.timer` (pulled in by master unit)
+- Nginx: `limit_req` on proxied `location /` only (default 5r/s burst 20, status 429); `map`/`limit_req_zone` in http context; Cloudflare real-IP required
 - systemd: ExecStartPre sync_requirements, check_mariadb, migrate; `Group=nginx`; `Restart=always`; package timers on master `Before=` / `Requires=` (do not separately enable each timer)
 - Packaging: `packaging/` directory with RPM spec for openSUSE when deploying to CVG infra
 
@@ -29,10 +32,10 @@ When the user references PlatformStandards or asks to align a WSGI app, read and
 
 - Change business logic during platform-only tasks
 - Use HTTP-only origin behind Cloudflare
-- Store versioned user help in DB when `manual.html` suffices
+- Store versioned user help in DB when `app/static/manual.html` suffices
 
 ## Reference repos (2026-06)
 
 - CVGBudget — PyMySQL + manual + RPM
-- CVGReimbursement — SQLAlchemy + integration tests + workers
+- CVGReimbursement — SQLAlchemy + integration tests + workers + branded error pages
 - OS-Pariah-Portal — dev documentation depth

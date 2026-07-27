@@ -11,17 +11,19 @@ Use this document when creating or aligning a WSGI application. Every item shoul
 ```
 <repo>/
 ├── app/
-│   ├── __init__.py          # create_app(), blueprints, /manual.html route
+│   ├── __init__.py          # create_app(), blueprints; optional /manual.html fallback
+│   ├── error_handlers.py    # themed 401/403/404/413/500 (see ERROR_PAGES.md)
 │   ├── config.py            # Config / Development / Production / Test
 │   ├── static/css/base.css
 │   ├── static/css/manual.css   # optional tab chrome for manual.html
+│   ├── static/manual.html   # tabbed end-user manual (Nginx serves /manual.html)
+│   ├── static/errors/       # branded Nginx fallbacks (401/403/404/413/50x)
 │   └── templates/
 ├── migrations/              # NNN_description.sql only
 ├── packaging/               # systemd, nginx, RPM, cloudflare
 ├── scripts/                 # env loader, ensure_secrets, migrate, check_mariadb, sync_requirements, update_cloudflare_real_ip
 ├── .github/workflows/       # ci-tests.yml (required); release-rpm.yml (optional)
 ├── tests/                   # pytest integration suite
-├── manual.html              # tabbed end-user manual
 ├── wsgi.py                  # exposes `app`
 ├── .env.example
 ├── .pre-commit-config.yaml  # Ruff lint/format hooks
@@ -132,12 +134,26 @@ See [templates/packaging/nginx-app.conf](../templates/packaging/nginx-app.conf).
 
 - Port 80 → redirect to HTTPS.
 - Port 443 with TLS 1.2+ on origin.
-- Own the real-IP snippet as `/etc/nginx/conf.d/<app>-cloudflare-ip.conf` (not a generic shared name) and `include` it from the vhost.
+- Own the real-IP snippet as `/etc/nginx/conf.d/<app>-cloudflare-ip.conf` (not a generic shared name). On **openSUSE** (platform default), `http {}` already includes `conf.d/*.conf` — install the file there and do **not** `include` it again from the vhost (duplicate `set_real_ip_from` fails `nginx -t`). On distros without that glob, add a single `include` in `http {}` or uncomment the commented line in the vhost template. Verify loaded **exactly once**: `nginx -T`.
 - `$forwarded_proto` from `$http_x_forwarded_proto` with `$scheme` fallback.
 - Static: `alias /opt/<app>/app/static/;`
+- User manual: `location = /manual.html` → `alias /opt/<app>/app/static/manual.html;` (do not proxy through Gunicorn).
 - Proxy to unix socket with `X-Forwarded-Proto`, `X-Real-IP`, `X-Forwarded-For`.
+- **Rate limit (required):** `limit_req_zone` + `limit_req` on the app `location /` only — see below.
 
-### Cloudflare real-IP refresh (required behind Cloudflare)
+### Request rate limiting
+
+Protect Gunicorn from abusive request rates with Nginx `limit_req` (template defaults: **5 requests/second** per client IP, **burst 20**, `nodelay`, status **429**).
+
+| Piece | Placement / rule |
+|-------|------------------|
+| `map` + `limit_req_zone` | **http context** (sibling of `server{}` in the vhost file, or in a conf.d snippet). Never inside `server` / `location`. |
+| Zone name | `<app>_limit` (must be unique on the host if several apps share one Nginx) |
+| Key | `$binary_remote_addr` via `$limit_key` (after Cloudflare real-IP). Set `$limit_key` to `""` in `map` for URI prefixes that must skip limiting. |
+| Apply | Only on `location /` (proxied app). **Do not** put `limit_req` on `/static/` or `/manual.html`. |
+| Status | `limit_req_status 429;` (Nginx default without this is 503) |
+
+Depends on Cloudflare real-IP restoration: without it, many visitors share one Cloudflare edge address and trip the limit together. Tune `rate=` / `burst=` per product if needed; document local overrides in the app’s deployment guide.
 
 Ship and run a root oneshot that keeps proxy ranges current so `$remote_addr` / bans / rate limits see the visitor, not a Cloudflare edge IP:
 
@@ -165,12 +181,28 @@ Production: Flask `ProxyFix` when behind reverse proxy.
 
 ---
 
+## 7a. Branded HTTP error pages (required)
+
+See [ERROR_PAGES.md](ERROR_PAGES.md) and [ADR-016](../ARCHITECTURE-DECISIONS.md#adr-016-branded-error-pages-and-three-layer-handling).
+
+Use **three complementary layers**:
+
+1. **Client-side** — prevent common failures early (especially upload size vs configured max).
+2. **Flask** — `@app.errorhandler` Jinja pages for **401**, **403**, **404**, **413**, **500**.
+3. **Nginx** — `error_page` → branded static HTML under `app/static/errors/` for **401**, **403**, **404**, **413**, and **50x** (`500`/`502`/`503`/`504`).
+
+Do not rely on openSUSE `/srv/www/htdocs/50x.html`. Do not enable `proxy_intercept_errors` by default. Keep `client_max_body_size` aligned with the app upload limit. 404 messages for magic links/tokens must stay generic (no oracle).
+
+Templates: [templates/app/static/errors/](../templates/app/static/errors/), nginx directives in [templates/packaging/nginx-app.conf](../templates/packaging/nginx-app.conf).
+
+---
+
 ## 8. Documentation split
 
 | Audience | Location |
 |----------|----------|
 | Developers / admins | `README.md`, `CHANGELOG.md`, `SECURITY.md`, `docs/DEPLOYMENT.md`, `docs/OPERATIONS.md` |
-| End users | `manual.html` (tabbed, `/manual.html`) |
+| End users | `app/static/manual.html` (tabbed; public URL `/manual.html` via Nginx) |
 
 Do not store versioned user help in the database unless product-specific policy content requires it.
 
@@ -239,4 +271,4 @@ CONvergence/CVG applications: **GNU GPL v3** (`LICENSE` file at repo root).
 
 ## Alignment prompt (for AI assistants)
 
-> Align this repository to PlatformStandards: `/opt/<app>/`, raw SQL migrations, HTTPS Cloudflare origin, `base.css` tokens, tabbed `manual.html`, integration pytest, Ruff lint/format (`pyproject.toml` + pre-commit + CI `lint` job), `ci-tests.yml`, RPM spec. No business logic changes.
+> Align this repository to PlatformStandards: `/opt/<app>/`, raw SQL migrations, HTTPS Cloudflare origin, `base.css` tokens, branded error pages (client + Flask + Nginx `static/errors/`), `app/static/manual.html` via Nginx `/manual.html`, integration pytest, Ruff lint/format (`pyproject.toml` + pre-commit + CI `lint` job), `ci-tests.yml`, RPM spec. No business logic changes.

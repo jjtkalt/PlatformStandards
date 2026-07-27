@@ -39,7 +39,7 @@ mkdir -p %{buildroot}/etc/nginx/vhosts.d
 mkdir -p %{buildroot}/etc/nginx/conf.d
 mkdir -p %{buildroot}/var/log/APP_SLUG
 
-cp -r app scripts migrations wsgi.py requirements.txt manual.html %{buildroot}/opt/APP_SLUG/
+cp -r app scripts migrations wsgi.py requirements.txt %{buildroot}/opt/APP_SLUG/
 cp -r packaging/* %{buildroot}/opt/APP_SLUG/packaging/
 
 cp .env.example %{buildroot}/etc/APP_SLUG/APP_SLUG.conf

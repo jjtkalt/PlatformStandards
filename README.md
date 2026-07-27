@@ -8,11 +8,12 @@ This repository is the **source of truth** for how new projects should be struct
 
 1. Read [docs/STANDARDS.md](docs/STANDARDS.md) for the full checklist.
 2. Read [ARCHITECTURE-DECISIONS.md](ARCHITECTURE-DECISIONS.md) for *why* these choices exist.
-3. Copy templates from [templates/](templates/) into a new repository.
-4. Add [docs/CI.md](docs/CI.md) workflows (`.github/workflows/ci-tests.yml` required).
-5. Adopt [docs/LINTING.md](docs/LINTING.md) (Ruff lint/format via `pyproject.toml` + pre-commit).
-6. Use [prompts/bootstrap-new-app.md](prompts/bootstrap-new-app.md) when asking Cursor to scaffold a project.
-7. Enable the Cursor rule in [.cursor/rules/platform-standards.mdc](.cursor/rules/platform-standards.mdc).
+3. Copy templates from [templates/](templates/) into a new repository (including [templates/app/static/errors/](templates/app/static/errors/) and nginx `error_page` directives).
+4. Read [docs/ERROR_PAGES.md](docs/ERROR_PAGES.md) for branded client + Flask + Nginx error handling.
+5. Add [docs/CI.md](docs/CI.md) workflows (`.github/workflows/ci-tests.yml` required).
+6. Adopt [docs/LINTING.md](docs/LINTING.md) (Ruff lint/format via `pyproject.toml` + pre-commit).
+7. Use [prompts/bootstrap-new-app.md](prompts/bootstrap-new-app.md) when asking Cursor to scaffold a project.
+8. Enable the Cursor rule in [.cursor/rules/platform-standards.mdc](.cursor/rules/platform-standards.mdc).
 
 ## Repository layout
 
@@ -32,8 +33,8 @@ PlatformStandards/
 | Topic | Reference |
 |-------|-----------|
 | Dev/ops documentation depth | OS-Pariah-Portal |
-| Tabbed end-user manual | CVGBudget `manual.html` |
-| Integration pytest style | CVGReimbursement `tests/` |
+| Tabbed end-user manual | CVGBudget / CVGReimbursement `app/static/manual.html` |
+| Integration pytest + branded errors | CVGReimbursement `tests/`, `app/static/errors/` |
 | RPM + systemd packaging | OS-Pariah-Portal `packaging/os-pariah.spec` |
 | GitHub CI + release RPM | OS-Pariah-Portal `.github/workflows/` |
 

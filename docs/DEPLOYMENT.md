@@ -24,7 +24,7 @@ sudo nginx -t && sudo systemctl reload nginx
 ```bash
 sudo useradd -r -d /opt/<app> -s /sbin/nologin <app>
 sudo mkdir -p /opt/<app> /etc/<app> /var/log/<app>
-sudo cp -r app scripts migrations wsgi.py requirements.txt manual.html /opt/<app>/
+sudo cp -r app scripts migrations wsgi.py requirements.txt /opt/<app>/
 python3 -m venv /opt/<app>/venv
 /opt/<app>/venv/bin/pip install -r /opt/<app>/requirements.txt
 sudo cp .env.example /etc/<app>/<app>.conf
@@ -61,7 +61,8 @@ GRANT ALL ON <dbname>.* TO '<user>'@'localhost';
 
 1. Install valid cert on origin (paths in `packaging/<app>.conf`).
 2. Cloudflare dashboard → SSL/TLS → **Full (strict)**.
-3. Confirm `/etc/nginx/conf.d/<app>-cloudflare-ip.conf` is installed and included by the vhost. Enabling `<app>` also starts `<app>-cloudflare-ip.timer` (via master `Requires=`). One-shot: `systemctl start <app>-cloudflare-ip.service`.
+3. Confirm `/etc/nginx/conf.d/<app>-cloudflare-ip.conf` is installed and loaded **exactly once** (openSUSE: via `conf.d/*.conf` in the main `nginx.conf`; do not re-include from the vhost). Enabling `<app>` also starts `<app>-cloudflare-ip.timer` (via master `Requires=`). One-shot: `systemctl start <app>-cloudflare-ip.service`.
+4. Confirm the vhost rate-limits proxied traffic (`limit_req` on `location /`; zone defined in http context). Without real-IP, Cloudflare edge addresses share one bucket.
 
 ## Verification
 
@@ -69,3 +70,4 @@ GRANT ALL ON <dbname>.* TO '<user>'@'localhost';
 - `systemctl status <app>` active.
 - `journalctl -u <app> -n 50` shows migration success.
 - Session cookies work over HTTPS (`SESSION_COOKIE_SECURE=true` in production).
+- Oversized upload / missing path / upstream down show branded pages under `/static/errors/` (not stock Nginx HTML) — see [ERROR_PAGES.md](ERROR_PAGES.md).

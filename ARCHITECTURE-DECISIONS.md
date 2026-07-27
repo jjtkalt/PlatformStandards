@@ -81,18 +81,20 @@ See also **ADR-012** for bootstrap admin creation in `migrate.py`.
 
 ## ADR-005: Tabbed `manual.html` for end-user documentation
 
-**Status:** Accepted  
+**Status:** Accepted (amended 2026-07-26)  
 **Date:** 2026-06-20  
-**Context:** CVGBudget has an excellent tabbed manual. CVGReimbursement used DB-backed `/guides/`. OS-Pariah-Portal uses DB policies for grid legal content.  
+**Context:** CVGBudget has an excellent tabbed manual. CVGReimbursement used DB-backed `/guides/`. OS-Pariah-Portal uses DB policies for grid legal content. Originally the file lived at the repo root and Flask served it via `send_from_directory`, which needlessly occupied a Gunicorn worker for static HTML.  
 **Decision:**
 
-- **End-user manuals:** static tabbed `manual.html` served at `/manual.html` (CVGBudget pattern).
+- **End-user manuals:** static tabbed `app/static/manual.html`, public URL **`/manual.html`**.
+- **Production:** Nginx `location = /manual.html` with `alias` to that file (same cache headers as other static assets). Do not proxy the manual through Gunicorn.
+- **Local dev:** optional thin Flask route serving the same static file when Nginx is absent; `/static/manual.html` also works via Flask’s static handler.
 - **Developer/ops docs:** markdown in repo (`README`, `CHANGELOG`, `SECURITY`, `docs/DEPLOYMENT.md`) — Pariah depth.
 - **Policy/legal/grid content:** remains product-specific (Pariah policies table; not part of platform standard).
 
-**Rationale:** Manuals are versioned with code, printable, and don’t require DB seeding for basic help. Tab UX is proven in Budget.
+**Rationale:** Manuals are versioned with code, printable, and don’t require DB seeding for basic help. Tab UX is proven in Budget. Serving via Nginx matches how CSS/JS/error pages are delivered and keeps workers free for application requests.
 
-**Sources:** CVGBudget `manual.html`; discussion 2026-06-20.
+**Sources:** CVGBudget `manual.html`; discussion 2026-06-20; static-serving amendment 2026-07-26 (CVGReimbursement).
 
 ---
 
@@ -132,7 +134,7 @@ See also **ADR-014** for automated RPM build/release via GitHub Actions.
 
 - Cloudflare SSL mode: **Full (strict)** with valid origin certificate.
 - Origin nginx listens on **443** with TLS; port 80 redirects to HTTPS.
-- Own the real-IP snippet as `/etc/nginx/conf.d/<app>-cloudflare-ip.conf` (`CF-Connecting-IP`, `set_real_ip_from` ranges) and include it from the app vhost. Prefer an app-prefixed name so the package owns the file lifecycle (avoid a generic `cloudflare-real-ip.conf` shared with unrelated tooling).
+- Own the real-IP snippet as `/etc/nginx/conf.d/<app>-cloudflare-ip.conf` (`CF-Connecting-IP`, `set_real_ip_from` ranges). Prefer an app-prefixed name so the package owns the file lifecycle (avoid a generic `cloudflare-real-ip.conf` shared with unrelated tooling). On openSUSE, rely on the distro `include conf.d/*.conf;` — do not include the file a second time from the vhost.
 - Ship `scripts/update_cloudflare_real_ip.py` plus root oneshot `<app>-cloudflare-ip.service` and daily `<app>-cloudflare-ip.timer` to refresh Cloudflare published ranges (`ips-v4` / `ips-v6`), test with `nginx -t`, and reload. Soft-order with `After=nginx.service` (no hard require). Pull the timer in via the master unit’s `Before=` / `Requires=` (ADR-009) — do not rely on separately enabling the timer.
 - Set `$forwarded_proto` from `$http_x_forwarded_proto` with fallback to `$scheme`.
 - Gunicorn: `--forwarded-allow-ips="127.0.0.1"`; Flask `ProxyFix` in production.
@@ -311,6 +313,35 @@ Workers: systemd oneshot + timer (not Celery) for scheduled jobs.
 
 ---
 
+## ADR-016: Branded error pages and three-layer handling
+
+**Status:** Accepted  
+**Date:** 2026-07-26  
+**Context:** Oversized uploads and other common failures often hit Nginx before the app (`client_max_body_size`, upstream down, `deny`). Users then saw stock Nginx/openSUSE or Werkzeug pages outside the product chrome. CVGReimbursement implemented client-side upload checks, Flask `@app.errorhandler` templates, and Nginx `error_page` → `/static/errors/*.html`.  
+**Decision:** Every platform app ships **branded** HTTP error UX using three complementary layers:
+
+1. **Client-side prevention** where practical (especially multipart upload size vs the configured max).
+2. **Application handlers** — Jinja pages extending `base.html` for 401, 403, 404, 413, and 500.
+3. **Nginx static pages** under `app/static/errors/` for 401, 403, 404, 413, and a shared **50x** page for 500/502/503/504 that Nginx generates (e.g. Gunicorn down).
+
+Do not turn on `proxy_intercept_errors` by default; Flask’s themed responses should pass through for proxied requests. Keep 404 copy generic for magic-link/token misses (no existence oracle). Keep Nginx `client_max_body_size` aligned with the app upload limit.
+
+**Rationale:**
+
+- Recoverable mistakes (too-large file, wrong URL, missing role) deserve the same brand and navigation as the rest of the product.
+- When the app is unreachable, only static files Nginx can serve still work — hence branded `50x.html` on disk, not a Flask template alone.
+- Client checks avoid most 413s entirely; Flask and Nginx cover the rest.
+
+**Consequences:**
+
+- New apps copy `templates/app/static/errors/` and wire `error_page` in the nginx vhost template.
+- Apps register handlers (see [docs/ERROR_PAGES.md](docs/ERROR_PAGES.md)); tests assert themed status pages.
+- Deployments must ship `app/static/errors/` and reload Nginx after vhost changes.
+
+**Sources:** CVGReimbursement 2026-07-26 error-page work; team preference to adopt as platform standard.
+
+---
+
 ## Rejected alternatives
 
 | Alternative | Why rejected |
@@ -330,3 +361,5 @@ Workers: systemd oneshot + timer (not Celery) for scheduled jobs.
 | pylint as primary linter | Slow, noisy defaults; Ruff's bugbear/simplify rules cover the high-value checks |
 | Enforcing mypy now | Codebases largely unannotated; upfront cost without proportional benefit (revisit later) |
 | Line length 120 / 100 | 88 is the Ruff/Black zero-config default; avoids a project-specific override |
+| Stock Nginx / openSUSE `50x.html` for user-facing errors | Off-brand; leaves users without product navigation when uploads fail or Gunicorn is down |
+| `proxy_intercept_errors on` for all upstream 4xx/5xx | Hides Flask’s themed responses; harder to debug; unnecessary if static pages cover Nginx-generated errors only |

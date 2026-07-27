@@ -18,9 +18,11 @@ Requirements:
 - Raw SQL migrations + `scripts/migrate.py` + `schema_versions` (no Flask-Migrate)
 - `migrate.py` must include `ensure_secret_key()` and `ensure_bootstrap_admin()` (when app has RBAC)
 - systemd + Gunicorn unix socket + nginx with **HTTPS origin** and Cloudflare Full (strict)
+- Nginx `limit_req` on proxied `location /` (default 5r/s, burst 20, status 429); `map`/`limit_req_zone` in http context; Cloudflare real-IP required for fair per-visitor limits
 - `<app>-cloudflare-ip.conf` + `scripts/update_cloudflare_real_ip.py` + `<app>-cloudflare-ip.timer` pulled in by master `Before=` / `Requires=` (do not separately enable package timers)
 - `app/static/css/base.css` with CONvergence tokens (#92278f, #8dc63f) unless non-CVG app
-- Tabbed `manual.html` at `/manual.html` for end-user docs
+- Branded HTTP errors (ADR-016): client checks + Flask handlers (401/403/404/413/500) + Nginx `app/static/errors/` (`401`/`403`/`404`/`413`/`50x`); see `docs/ERROR_PAGES.md`
+- Tabbed `app/static/manual.html` at `/manual.html` for end-user docs (Nginx serves it; do not proxy through Gunicorn)
 - Dev docs: README, CHANGELOG, SECURITY, docs/DEPLOYMENT.md
 - Integration pytest (mock email only)
 - Ruff lint + format: `pyproject.toml` `[tool.ruff]` (line length 88; rules `E,F,W,I,UP,B,SIM,C4`), `.pre-commit-config.yaml`, pinned `ruff` dev dep
