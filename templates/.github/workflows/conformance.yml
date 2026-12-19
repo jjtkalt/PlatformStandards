@@ -1,0 +1,24 @@
+# Copy to .github/workflows/conformance.yml (core C13 / docs/core/GOVERNANCE.md).
+# Keep the @ref and standards-ref equal to the version in the README's
+# "Aligned to PlatformStandards vX.Y" line. Status check name: "conformance / check".
+
+name: Platform conformance
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+  pull_request:
+    branches:
+      - main
+      - develop
+
+permissions:
+  contents: read
+
+jobs:
+  conformance:
+    uses: jjtkalt/PlatformStandards/.github/workflows/conformance.yml@v1
+    with:
+      standards-ref: v1

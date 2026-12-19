@@ -1,25 +1,41 @@
-# Ruff configuration for platform WSGI apps.
+# Ruff and coverage configuration for platform WSGI apps.
 #
-# Merge these [tool.ruff*] tables into your existing pyproject.toml, or create this file if
-# the repo does not have one (you do NOT need [project]/build tables just to configure Ruff).
+# Merge these tables into your existing pyproject.toml, or create this file if the repo does
+# not have one (you do NOT need [project]/build tables just to configure tools).
 #
-# See docs/LINTING.md and ARCHITECTURE-DECISIONS.md ADR-015.
+# See docs/LINTING.md, docs/TESTING.md, and ARCHITECTURE-DECISIONS.md ADR-015.
 
 [tool.ruff]
 line-length = 88
-target-version = "py313"   # match packaging/<app>.spec Requires (e.g. "py312" for OS-Pariah)
+target-version = "py313"   # match packaging/<app>.spec Requires
 # Directories Ruff should never touch:
 extend-exclude = ["migrations", "venv", ".venv"]
 
 [tool.ruff.lint]
+# Baseline. "S" (flake8-bandit security rules) is recommended: add it and fix or
+# justify each finding with a targeted `# noqa: S###  reason`.
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4"]
 # Line length is enforced by the formatter; the linter should not double-report E501
 # (the formatter cannot wrap long strings/URLs, so E501 would only create noise).
 ignore = ["E501"]
 
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests use assert and fixed fake credentials by design (only relevant when "S" is on).
+"tests/**" = ["S101", "S105", "S106"]
 # Optional: scripts that must mutate sys.path before importing the app package.
-# [tool.ruff.lint.per-file-ignores]
 # "scripts/worker.py" = ["E402", "I001"]
 
 [tool.ruff.format]
 quote-style = "double"
+
+[tool.coverage.run]
+source = ["app"]
+branch = true
+
+[tool.coverage.report]
+skip_empty = true
+# Optional per-repo floor; raise it over time, never lower it silently (core C5).
+# fail_under = 70

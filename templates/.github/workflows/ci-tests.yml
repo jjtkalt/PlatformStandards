@@ -1,5 +1,7 @@
-# Copy to .github/workflows/ci-tests.yml
-# Replace PYTHON_VERSION if your app targets a different release (e.g. 3.12).
+# Copy to .github/workflows/ci-tests.yml (python-wsgi-opensuse profile §11, docs/CI.md).
+# Replace APP_SLUG. Every job below is a required status check (docs/core/GITHUB.md).
+# Third-party actions are pinned to commit SHAs; Dependabot keeps them current.
+# Alternative: call the reusable workflows instead (docs/core/GOVERNANCE.md).
 
 name: Automated Tests
 
@@ -11,28 +13,36 @@ on:
   pull_request:
     branches:
       - main
+      - develop
 
-# Least-privilege: read repo + pip cache only (no packages/issues/PR writes).
+# Least privilege: read-only token. setup-python's pip cache uses the runtime cache
+# token, not GITHUB_TOKEN, so no "actions: write" is needed.
 permissions:
   contents: read
-  actions: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PYTHON_VERSION: "3.13" # match packaging/<app>.spec Requires
+  RUFF_VERSION: "0.17.8" # match .pre-commit-config.yaml rev and requirements-dev.txt
 
 jobs:
   lint:
     runs-on: ubuntu-latest
-
+    timeout-minutes: 10
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: "3.13"
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
 
       - name: Install Ruff
-        # Pin to match .pre-commit-config.yaml rev and requirements-dev.txt.
-        run: python -m pip install ruff
+        run: python -m pip install "ruff==${RUFF_VERSION}"
 
       - name: Ruff lint
         run: ruff check --output-format=github .
@@ -42,23 +52,126 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
-
+    timeout-minutes: 20
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: "3.13"  # PYTHON_VERSION — match packaging/app.spec Requires
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
 
-      - name: Install Dependencies
+      - name: Install dependencies (hash-locked)
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          # If pytest is not in requirements.txt, uncomment:
-          # pip install pytest pytest-flask
+          python -m pip install --require-hashes -r requirements.txt -r requirements-dev.txt
 
-      - name: Run Pytest
-        run: pytest -v tests/
+      - name: Run pytest with coverage
+        run: |
+          pytest -v --cov=app --cov-report=term-missing --cov-report=markdown-append:"$GITHUB_STEP_SUMMARY" tests/
+
+  migrate:
+    # Apply every SQL migration against real MariaDB, twice: catches syntax errors,
+    # MariaDB-only behavior that SQLite tests miss, and non-idempotent runs.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mariadb:
+        image: mariadb:11.4 # match the production MariaDB major/minor
+        env:
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: app_ci
+          MARIADB_USER: app_ci
+          MARIADB_PASSWORD: app_ci_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_NAME: app_ci
+      DB_USER: app_ci
+      DB_PASS: app_ci_password
+      # Exercise the production path: bootstrap admin refuses the default password.
+      FLASK_ENV: production
+      ADMIN_PASSWORD: ci-only-admin-password-not-for-production
+      SECRET_KEY: ci-only-secret-key-not-for-production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Install dependencies (hash-locked)
+        run: python -m pip install --require-hashes -r requirements.txt
+
+      - name: Apply migrations
+        run: python scripts/migrate.py
+
+      - name: Re-run migrations (must be a no-op)
+        run: python scripts/migrate.py
+
+      - name: Verify every migration is recorded with a checksum
+        run: |
+          python - <<'PY'
+          import glob, os
+          import pymysql
+
+          conn = pymysql.connect(
+              host=os.environ["DB_HOST"], user=os.environ["DB_USER"],
+              password=os.environ["DB_PASS"], database=os.environ["DB_NAME"],
+          )
+          files = {os.path.basename(p) for p in glob.glob("migrations/*.sql")}
+          with conn.cursor() as cur:
+              cur.execute("SELECT version FROM schema_versions WHERE checksum IS NOT NULL")
+              recorded = {row[0] for row in cur.fetchall()}
+          missing = files - recorded
+          assert not missing, f"not recorded: {sorted(missing)}"
+          print(f"{len(files)} migrations applied and checksummed")
+          PY
+
+  audit:
+    # Known-vulnerability scan of both lock files (core C7 / SUPPLY-CHAIN.md).
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Install pip-audit (hash-locked via requirements-dev.txt)
+        run: python -m pip install --require-hashes -r requirements-dev.txt
+
+      - name: pip-audit
+        run: |
+          pip-audit --strict -r requirements.txt
+          pip-audit --strict -r requirements-dev.txt
+
+  dependency-review:
+    # Blocks PRs that add dependencies with known vulnerabilities or disallowed licenses.
+    # Requires the dependency graph (on by default for public repos; GHAS for private).
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: moderate

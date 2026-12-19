@@ -1,4 +1,5 @@
 """Wait for MariaDB before Gunicorn starts. Uses scripts/<app>_env.py DB connection."""
+
 import sys
 import time
 

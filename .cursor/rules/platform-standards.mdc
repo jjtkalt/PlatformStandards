@@ -1,5 +1,5 @@
 ---
-description: Platform standards for WSGI apps (deploy, migrations, CSS, tests, RPM)
+description: Platform standards for web apps (core + python-wsgi-opensuse profile + CVG overlay)
 globs:
   - "**/*"
 alwaysApply: false
@@ -7,35 +7,36 @@ alwaysApply: false
 
 # Platform Standards
 
-When the user references PlatformStandards or asks to align a WSGI app, read and follow from `https:/github.com/jjtkalt/PlatformStandards`:
+When the user references PlatformStandards or asks to align an app, read and follow from `https://github.com/jjtkalt/PlatformStandards`:
 
-`docs/STANDARDS.md`
-`ARCHITECTURE-DECISIONS.md`
-`docs/ERROR_PAGES.md`
+`docs/STANDARDS.md` (entry point), `docs/core/CORE.md`, `docs/profiles/python-wsgi-opensuse.md`, `ARCHITECTURE-DECISIONS.md`, and the topic guides under `docs/core/`.
 
-## Mandatory patterns
+Check work with `scripts/check_conformance.py <app-path>`; accepted gaps go in `.platform-deviations` with a reason.
 
-- Install: `/opt/<app>/`, config `/etc/<app>/<app>.conf`, secrets `/etc/<app>/secrets`
-- Migrations: `migrations/*.sql` + `scripts/migrate.py` + `ensure_secret_key()` + `ensure_bootstrap_admin()` (never Flask-Migrate in pre-start)
-- CSS: `app/static/css/base.css` with shared tokens; minimal inline styles
-- Errors: three layers (client prevention → Flask Jinja handlers → Nginx `app/static/errors/`); see `docs/ERROR_PAGES.md` / ADR-016
-- User manual: `app/static/manual.html` at `/manual.html` via Nginx `location =` (Flask fallback optional for local dev)
-- Tests: integration-first pytest; mock SMTP/email only
-- Lint/format: Ruff for both; config in `pyproject.toml` `[tool.ruff]` (line length 88; rules `E,F,W,I,UP,B,SIM,C4`); pre-commit + CI `lint` job
-- CI: `.github/workflows/ci-tests.yml` required (`lint` + `test` jobs); optional `release-rpm.yml`
-- TLS: HTTPS on origin; Cloudflare Full (strict); `<app>-cloudflare-ip.conf` + `update_cloudflare_real_ip.py` / `<app>-cloudflare-ip.timer` (pulled in by master unit)
-- Nginx: `limit_req` on proxied `location /` only (default 5r/s burst 20, status 429); `map`/`limit_req_zone` in http context; Cloudflare real-IP required
-- systemd: ExecStartPre sync_requirements, check_mariadb, migrate; `Group=nginx`; `Restart=always`; package timers on master `Before=` / `Requires=` (do not separately enable each timer)
-- Packaging: `packaging/` directory with RPM spec for openSUSE when deploying to CVG infra
+## Mandatory patterns (python-wsgi-opensuse)
+
+- Install: `/opt/<app>/` (root-owned), config `/etc/<app>/<app>.conf`, secrets `/etc/<app>/secrets`
+- Dependencies: `requirements.in` → hash-locked `requirements.txt` (`make lock`); `--require-hashes` everywhere
+- Migrations: `migrations/*.sql` + `scripts/migrate.py` (GET_LOCK, checksums) + `ensure_secret_key()` + `ensure_bootstrap_admin()`; expand/contract; never Flask-Migrate in pre-start
+- systemd: ExecStartPre `+sync_requirements`, check_mariadb, migrate; hardening (`NoNewPrivileges`, `ProtectSystem=strict`, …); start limits; package timers on master `Before=` / `Requires=`
+- Nginx: HTTPS origin, Cloudflare Full (strict), origin locked to Cloudflare; `<app>-security-headers.conf` included in every location with `add_header`; `limit_req` on `location /` only; `/healthz`
+- CSS: `app/static/css/base.css` tokens; errors in three layers (`docs/ERROR_PAGES.md`); manual at `/manual.html` via Nginx
+- Tests: integration-first pytest with coverage; mock SMTP/email only
+- Lint/format: Ruff (pinned 0.17.8 in pre-commit, `requirements-dev.in`, CI)
+- CI: `ci-tests.yml` (`lint`, `test`, `migrate`, `audit`, `dependency-review`), `codeql.yml`, `conformance.yml`; actions pinned to commit SHAs; `contents: read`
+- GitHub: rulesets, CODEOWNERS, PR template, Dependabot, `release` environment for signing secrets
+- Release: `release-rpm.yml` (ci-gate, signed noarch RPM, smoke test, SBOM, provenance); staging before production; rollback by installing the previous RPM
+- Docs: README (with `Aligned to PlatformStandards vX.Y`), CHANGELOG, SECURITY, `docs/DEPLOYMENT.md`, `docs/OPERATIONS.md`
 
 ## Do not
 
 - Change business logic during platform-only tasks
 - Use HTTP-only origin behind Cloudflare
+- Pin actions by mutable tag or install unhashed requirements
 - Store versioned user help in DB when `app/static/manual.html` suffices
 
-## Reference repos (2026-06)
+## Reference repos
 
 - CVGBudget — PyMySQL + manual + RPM
 - CVGReimbursement — SQLAlchemy + integration tests + workers + branded error pages
-- OS-Pariah-Portal — dev documentation depth
+- OS-Pariah-Portal — dev documentation depth, CI/release workflows, hash-locked deps

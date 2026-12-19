@@ -1,0 +1,24 @@
+# Copy to .github/dependabot.yml (core C9 / docs/core/SUPPLY-CHAIN.md).
+# Weekly grouped update PRs into develop. pip updates regenerate the hash-locked
+# requirements*.txt from requirements*.in (pip-compile format is detected automatically).
+version: 2
+updates:
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    target-branch: "develop"
+    groups:
+      all-dependencies:
+        patterns:
+          - "*"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    target-branch: "develop"
+    groups:
+      github-actions:
+        patterns:
+          - "*"

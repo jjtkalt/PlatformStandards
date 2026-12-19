@@ -1,0 +1,49 @@
+# Reusable: pytest with coverage on hash-locked dependencies (profile §9). Call:
+#   jobs:
+#     test:
+#       uses: jjtkalt/PlatformStandards/.github/workflows/python-test.yml@v1
+# Status check name in the caller: "test / pytest".
+
+name: python-test
+
+on:
+  workflow_call:
+    inputs:
+      python-version:
+        type: string
+        default: "3.13"
+      cov-package:
+        description: Package measured by pytest-cov
+        type: string
+        default: app
+      test-path:
+        type: string
+        default: tests/
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ inputs.python-version }}
+          cache: pip
+
+      - name: Install dependencies (hash-locked)
+        run: python -m pip install --require-hashes -r requirements.txt -r requirements-dev.txt
+
+      - name: Run pytest with coverage
+        env:
+          COV_PACKAGE: ${{ inputs.cov-package }}
+          TEST_PATH: ${{ inputs.test-path }}
+        run: |
+          pytest -v --cov="$COV_PACKAGE" --cov-report=term-missing \
+            --cov-report=markdown-append:"$GITHUB_STEP_SUMMARY" "$TEST_PATH"

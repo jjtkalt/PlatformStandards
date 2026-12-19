@@ -1,0 +1,14 @@
+# Copy to .github/CODEOWNERS and replace the handles (docs/core/GITHUB.md).
+# Later rules win. Owners are requested automatically and, with the rulesets'
+# require_code_owner_review, must approve changes to the paths they own.
+
+# Default owner for everything.
+*                       @ORG/APP_SLUG-maintainers
+
+# Platform-sensitive paths: CI, packaging, migrations, deployment scripts.
+/.github/               @ORG/platform
+/packaging/             @ORG/platform
+/scripts/               @ORG/platform
+/migrations/            @ORG/APP_SLUG-maintainers @ORG/platform
+/requirements*.txt      @ORG/platform
+/requirements*.in       @ORG/platform

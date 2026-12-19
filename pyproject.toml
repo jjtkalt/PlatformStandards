@@ -1,0 +1,17 @@
+# Tooling for PlatformStandards' own scripts and tests (templates/pyproject.toml is the
+# copy-paste starter for apps).
+
+[tool.ruff]
+line-length = 88
+target-version = "py313"
+extend-exclude = ["venv", ".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4"]
+ignore = ["E501"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -6,7 +6,7 @@ This document captures **why** platform standards exist, not just what they are.
 
 **Status:** Accepted  
 **Date:** 2026-06-20  
-**Context:** CVG apps used mixed paths (`/srv/www/...`, project-relative static). OS-Pariah-Portal uses `/opt/os_pariah/`.  
+**Context:** CVG apps used mixed paths (`/srv/www/...`, project-relative static). OS-Pariah-Portal uses `/opt/os-pariah/`.  
 **Decision:** All WSGI apps install application code under `/opt/<app>/`.  
 **Rationale:**
 
@@ -16,6 +16,8 @@ This document captures **why** platform standards exist, not just what they are.
 - Easier documentation: one pattern for admins.
 
 **Consequences:** Existing deployments must relocate app trees and update nginx/systemd paths once.
+
+**Amendment (2026-12-19):** Slugs are lowercase and hyphenated (`os-pariah`, not `os_pariah`); underscores appear only where hyphens are not allowed (database names such as `os_pariah`). The tree under `/opt/<app>/` is root-owned and read-only to the service account (ADR-009 amendment).
 
 **Sources:** OS-Pariah-Portal `packaging/os-pariah.spec`; team preference during 2026-06 platform alignment.
 
@@ -35,6 +37,8 @@ This document captures **why** platform standards exist, not just what they are.
 - Idempotent re-runs prevented by `schema_versions`, not by ORM magic.
 
 **Consequences:** SQLAlchemy apps keep ORM for runtime but schema changes are hand-authored SQL. Alembic autogenerate is not used.
+
+**Amendment (2026-12-19):** The runner takes a MariaDB advisory lock (`GET_LOCK`) so concurrent nodes cannot migrate at once, stores a SHA-256 checksum per applied file and refuses to start if an applied file was edited, and drains every result set so errors are attributed to the right file. Because MariaDB commits DDL implicitly, files are documented as non-atomic and migrations follow expand/contract (ADR-022). A required CI job applies all migrations twice against real MariaDB (ADR-014 amendment).
 
 **Sources:** OS-Pariah-Portal `scripts/migrate.py`; preference to remove `flask db upgrade` from pre-start.
 
@@ -143,6 +147,13 @@ See also **ADR-014** for automated RPM build/release via GitHub Actions.
 
 **Sources:** CVG nginx snippets; user requirement 2026-06-20; OS-Pariah-Portal `pariah-cloudflare-ip.*` + `update_cloudflare_real_ip.py` (2026-07-19).
 
+**Amendment (2026-12-19):**
+
+- **Origin lockdown is required.** Full (strict) protects the Cloudflare → origin hop but not an attacker who connects to the origin IP directly, bypassing WAF and rate limits. The origin accepts 80/443 only from Cloudflare via a firewalld allow-list and/or Authenticated Origin Pulls (ADR-021).
+- **TLS settings** follow the Mozilla "intermediate" profile; `http2 on`.
+- **Security headers** move to an app-owned include file (`/etc/nginx/<app>-security-headers.conf`) that is included at server level and in every `location` declaring its own `add_header`, because nginx discards inherited `add_header` directives in such blocks — the previous template silently dropped HSTS and `nosniff` from `/static/`, `/manual.html`, and the error pages. Baseline adds a Content-Security-Policy, `X-Frame-Options`, and `Permissions-Policy`; HSTS rises to one year.
+- The RPM no longer relies on published dummy certificates; it generates a short-lived self-signed placeholder so nginx starts until the real origin certificate is installed.
+
 ---
 
 ## ADR-009: systemd + Gunicorn conventions
@@ -169,6 +180,14 @@ Workers: systemd oneshot + timer (not Celery) for scheduled jobs.
 **Packaged timers/services:** Any timer or oneshot that ships with the RPM and is part of normal operation must be listed on the master `<app>.service` in both `Before=` and `Requires=`. Worker/timer units set `Requires=<app>.service`. Operators enable only the master unit (`systemctl enable --now <app>`); do not document separate `enable` for each package timer. Example: `<app>-cloudflare-ip.timer` alongside log/calendar workers.
 
 **Sources:** OS-Pariah-Portal `packaging/pariah.service`; CVGReimbursement timer pattern; packaged-timer wiring lesson 2026-07-19.
+
+**Amendment (2026-12-19):**
+
+- **Sandboxing is required:** `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `PrivateDevices`, kernel/cgroup protections, `RestrictAddressFamilies`, and explicit `ReadWritePaths` (at minimum `/etc/<app>` for the secrets file). Relaxations are documented per app.
+- The code tree and venv are root-owned and read-only to the service user (OS-Pariah pattern); `sync_requirements.py` runs with the `ExecStartPre=+` prefix.
+- `RestartSec=5` with `StartLimitIntervalSec=300` / `StartLimitBurst=5` so a failing pre-start step does not restart-loop indefinitely.
+- `After=network-online.target` (with `Wants=`) instead of `network.target`.
+- A nightly `<app>-backup.timer` joins the packaged timers (ADR-023). Oneshots whose failure must not stop the app use `Wants=` rather than `Requires=` (OS-Pariah IAR worker pattern).
 
 ---
 
@@ -217,6 +236,8 @@ Workers: systemd oneshot + timer (not Celery) for scheduled jobs.
 - Default dev password is `changeme` when `ADMIN_PASSWORD` is unset — document and change in production.
 - Optional `flask seed-admin` (or similar) remains for **password reset** from config, not first-time bootstrap.
 - Apps without RBAC/users tables adapt or omit `ensure_bootstrap_admin()`.
+
+**Amendment (2026-12-19):** The `changeme` fallback applies **only outside production**. When `FLASK_ENV` is `production` (the default when unset) and `ADMIN_PASSWORD` is unset or `changeme`, bootstrap aborts and the service does not start (core C3: fail closed on default credentials).
 
 **Sources:** CVGReimbursement `scripts/migrate.py` (2026-06); team preference during migration simplification.
 
@@ -276,9 +297,18 @@ Workers: systemd oneshot + timer (not Celery) for scheduled jobs.
 - New repos copy workflows from PlatformStandards templates during bootstrap.
 - Python version in CI must match `Requires` in the RPM spec.
 - GPG secrets are optional; unsigned RPM step can be removed for internal-only grids.
-- MariaDB-in-CI remains optional and out of scope for mandatory alignment.
+- MariaDB-in-CI remains optional and out of scope for mandatory alignment. *(Superseded by the amendment below.)*
 
 **Sources:** OS-Pariah-Portal `.github/workflows/`; CVGBudget `ci-tests.yml` (2026-06).
+
+**Amendment (2026-12-19):** OS-Pariah proved several practices that are now required (back-ported):
+
+- `ci-tests.yml` jobs: `lint`, `test` (with coverage), **`migrate`** (MariaDB service container; migrations applied twice), **`audit`** (`pip-audit`), and **`dependency-review`** on PRs. Plus a required `codeql.yml` (ADR-021). All are required status checks (ADR-020).
+- Triggers include PRs to `develop` as well as `main`.
+- Permissions drop to `contents: read` (the pip cache does not need `actions: write`); jobs set `timeout-minutes`; `concurrency` cancels superseded PR runs; checkout uses `persist-credentials: false`.
+- Third-party actions are pinned to commit SHAs; Ruff is pinned to one version in pre-commit, `requirements-dev.in`, and CI.
+- Installs use hash-locked requirements (ADR-018).
+- `release-rpm.yml` gains the `ci-gate`, artifact smoke test, checksums, SBOM, and provenance (ADR-019).
 
 ---
 
@@ -342,6 +372,108 @@ Do not turn on `proxy_intercept_errors` by default; Flask’s themed responses s
 
 ---
 
+## ADR-017: Layered standard — core, profiles, overlays
+
+**Status:** Accepted  
+**Date:** 2026-12-19  
+**Context:** The standard was written for one stack (Flask + MariaDB + RPM on openSUSE + Cloudflare) and one organization (CVG branding, GPL). Pushing it onto projects with a different stack would force them either to break rules that do not apply or to ignore the standard entirely. Stack-neutral expectations (CI gates, secrets handling, GitHub configuration, releases, operations) were mixed in with stack-specific mechanics.  
+**Decision:** Split the standard into three layers:
+
+- **Core** (`docs/core/`) — requirements for every application, stated as outcomes (C1–C13).
+- **Profile** (`docs/profiles/<name>.md`) — how one technology stack meets each core item. The existing rules become `python-wsgi-opensuse`, keeping their §1–§13 numbering.
+- **Overlay** (`docs/overlays/<org>.md`) — organization-specific additions (CVG: branding tokens, GPL v3, hosting).
+
+`docs/STANDARDS.md` stays as the entry point so existing links keep working. A profile may add requirements but may not weaken a core MUST.
+
+**Rationale:** New stacks adopt the core immediately and contribute a profile, instead of forking the standard. Reviewers can tell which rules are principles and which are mechanics.
+
+**Consequences:** References to "STANDARDS §N" now mean "profile §N". New profiles need templates and an ADR.
+
+---
+
+## ADR-018: Hash-locked dependencies
+
+**Status:** Accepted  
+**Date:** 2026-12-19  
+**Context:** Templates installed unpinned `requirements.txt` at RPM install and at every service start, so two installs of the same release could get different packages, and a compromised or yanked upstream release would flow straight to production. OS-Pariah moved to `pip-compile --generate-hashes` with `--require-hashes` everywhere.  
+**Decision:** Humans edit `requirements.in` / `requirements-dev.in`; `make lock` compiles hash-locked `requirements.txt` / `requirements-dev.txt` (dev constrained by runtime). Every install — CI, RPM `%post`, `sync_requirements.py`, `make sync` — uses `--require-hashes`. Dependabot proposes updates; `pip-audit` gates them.  
+**Rationale:** Reproducible installs, tamper detection on download, and reviewable dependency diffs.  
+**Consequences:** Adding a dependency requires re-locking. `sync_requirements.py` still contacts the index at start; `SYNC_REQUIREMENTS_OFFLINE=1` skips it on hosts without index access.
+
+**Sources:** OS-Pariah-Portal `requirements.in`, `Makefile`, `scripts/sync_requirements.py` (2026).
+
+---
+
+## ADR-019: Release gate and artifact pipeline
+
+**Status:** Accepted  
+**Date:** 2026-12-19  
+**Context:** The release template built whatever commit a release pointed at, so a release could ship an RPM that never passed CI, from a branch other than `main`. OS-Pariah added a `ci-gate` job; it also added checksums and pinned the release action.  
+**Decision:** `release-rpm.yml` runs `ci-gate` (valid `vX.Y.Z` tag, commit on `main`, `ci-tests.yml` succeeded for the SHA) → `build-rpm` in a Leap container under the `release` environment (approval + GPG secrets) → `smoke-test` (install on a clean Leap container) → `publish` (SHA256SUMS, SPDX SBOM, build provenance attestation, release assets). RPMs are `noarch`.  
+**Rationale:** Policy enforced by the pipeline rather than by convention; signing keys reachable only after human approval; every artifact verifiable after download.  
+**Consequences:** Repos must configure the `release` environment and allow the extra actions. Releases take a few minutes longer.
+
+**Sources:** OS-Pariah-Portal `.github/workflows/release-rpm.yml`.
+
+---
+
+## ADR-020: GitHub repository configuration as code
+
+**Status:** Accepted  
+**Date:** 2026-12-19  
+**Context:** CI is only a gate if merges require it. Branch protection, reviews, environments, and security features were unspecified, so each repo depended on someone remembering to click the right settings.  
+**Decision:** Repository rulesets imported from JSON templates (`main`, `develop`, `release-tags`) with required reviews, code-owner review, required status checks, no force-push/deletion, linear history on `develop`, merge commits for `develop` → `main`, and immutable `v*` tags. `CODEOWNERS`, a PR template, read-only default workflow token, Actions allow-list, environment-scoped secrets, secret scanning with push protection, Dependabot alerts, and private vulnerability reporting. Settings are applied with documented `gh api` commands. See `docs/core/GITHUB.md`.  
+**Rationale:** Reproducible, reviewable configuration; least privilege; no silent bypass.  
+**Consequences:** Single-maintainer repos cannot self-approve; they set the approval count to 0 and record a deviation while keeping required checks. Private repos without GitHub Advanced Security fall back to `pip-audit` and Dependabot alerts.
+
+---
+
+## ADR-021: Supply-chain and security scanning
+
+**Status:** Accepted  
+**Date:** 2026-12-19  
+**Context:** The standard had no vulnerability scanning, no static security analysis, no artifact provenance, and pinned no actions; Ruff's `S` rules were explicitly excluded. Cloudflare Full (strict) left the origin reachable directly.  
+**Decision:** Required: `pip-audit` and `dependency-review` in CI, CodeQL (`python` + `actions`, `security-extended`) on push/PR/weekly, SHA-pinned actions, secret scanning with push protection, signed RPMs with published key fingerprint, `SHA256SUMS`, SPDX SBOM, and build provenance attestations. Ruff `S` is recommended. The origin is locked to Cloudflare (firewalld allow-list and/or Authenticated Origin Pulls). See `docs/core/SUPPLY-CHAIN.md`.  
+**Rationale:** These checks are cheap in CI and catch the classes of issue most likely to hit small teams: vulnerable dependencies, leaked secrets, injection bugs, tampered artifacts, and WAF bypass.  
+**Consequences:** Occasional advisory triage; time-boxed ignores must carry an issue link and expiry.
+
+---
+
+## ADR-022: Continuous delivery, staging, and rollback
+
+**Status:** Accepted  
+**Date:** 2026-12-19  
+**Context:** The standard stopped at "attach an RPM to a GitHub release"; installs were manual downloads, there was no staging step, no automated post-deploy check, and no rollback story. Forward-only migrations made RPM downgrades unsafe unless schema changes were backward compatible.  
+**Decision:** Build once and promote the same signed artifact; publish to a zypper repository (OBS or a signed `createrepo_c` repo) that retains previous releases; deploy to staging before production; verify every deploy with `scripts/verify_deploy.sh` (service active, `/healthz` 200 with the expected version, no migration errors); roll back with `zypper install --oldpackage`. Migrations follow **expand/contract** so release N-1 runs against release N's schema; database restore is the last resort. See `docs/core/DELIVERY.md`.  
+**Rationale:** Makes deploys boring and reversible without database surgery.  
+**Consequences:** Schema changes that rename or drop take two or three releases. Apps without staging record a deviation.
+
+---
+
+## ADR-023: Operations baseline
+
+**Status:** Accepted  
+**Date:** 2026-12-19  
+**Context:** Only the secrets-file backup was specified. Logging retention, health checks, monitoring, alert routing, and restore testing were left to each app, which means they were mostly absent.  
+**Decision:** Journald with explicit retention; request IDs from Nginx; `GET /healthz` (DB check, version, no auth, not rate-limited); external uptime and certificate monitoring; `OnFailure=` alerts for units and timers; nightly `<app>-backup.timer` with off-host copies and a dead-man's-switch; RPO/RTO stated per app; restore drill every six months; a per-app `docs/OPERATIONS.md` runbook from the template. See `docs/core/OPERATIONS.md`.  
+**Rationale:** Someone other than the author must be able to detect, diagnose, and recover from failure.  
+**Consequences:** Each app maintains a runbook and a backup timer; hosts need an alert path (MTA or webhook).
+
+**Sources:** OS-Pariah-Portal `os-pariah-backup.timer` and `docs/OPERATIONS.md`.
+
+---
+
+## ADR-024: Versioning and conformance of the standard
+
+**Status:** Accepted  
+**Date:** 2026-12-19  
+**Context:** Apps copied templates once and drifted; the reference implementation (OS-Pariah) moved ahead of the standard with no mechanism to notice either direction of drift. There was no way to say which version of the standard an app followed.  
+**Decision:** PlatformStandards is versioned with SemVer tags and a CHANGELOG (MAJOR = a new MUST that existing apps fail; MINOR = new SHOULD/templates; PATCH = fixes and clarifications). Apps declare `Aligned to PlatformStandards vX.Y`. Shared CI logic ships as **reusable workflows** called at a pinned tag. `scripts/check_conformance.py` (also a reusable workflow) checks an app repository for required files and invariants. PlatformStandards runs its own CI (actionlint, shellcheck, Ruff, link check, conformance self-test). See `docs/core/GOVERNANCE.md`.  
+**Rationale:** Drift becomes visible in CI; upgrades are explicit and reviewable.  
+**Consequences:** Reusable workflows require the repository to be public or shared with the org. Breaking changes need a migration note in the CHANGELOG.
+
+---
+
 ## Rejected alternatives
 
 | Alternative | Why rejected |
@@ -363,3 +495,14 @@ Do not turn on `proxy_intercept_errors` by default; Flask’s themed responses s
 | Line length 120 / 100 | 88 is the Ruff/Black zero-config default; avoids a project-specific override |
 | Stock Nginx / openSUSE `50x.html` for user-facing errors | Off-brand; leaves users without product navigation when uploads fail or Gunicorn is down |
 | `proxy_intercept_errors on` for all upstream 4xx/5xx | Hides Flask’s themed responses; harder to debug; unnecessary if static pages cover Nginx-generated errors only |
+| One monolithic standard for every stack | Forces non-matching stacks to break or ignore rules; core/profile split instead (ADR-017) |
+| Unpinned `requirements.txt` / `pip freeze` without hashes | Non-reproducible installs; no tamper detection (ADR-018) |
+| Poetry / uv lock files | Extra toolchain on servers; pip-tools output installs with plain pip, which the RPM already has (revisit if a profile adopts uv) |
+| Releases from any branch, trusting convention | A release could ship untested code; enforced by `ci-gate` (ADR-019) |
+| Legacy branch protection rules | Not exportable as JSON; rulesets are importable, layered, and cover tags (ADR-020) |
+| Actions pinned by tag (`@v4`) | Tags are mutable; a compromised action could change under us (ADR-021) |
+| Relying on Cloudflare Full (strict) alone | Origin still reachable directly, bypassing WAF and rate limits (ADR-021) |
+| Downloading RPMs by hand from release pages as the normal install path | No `zypper up`, no easy rollback to prior versions (ADR-022) |
+| Down-migrations / automatic schema rollback | Hard to test, risky with data loss; expand/contract keeps the previous release compatible (ADR-022) |
+| Dumping secrets alongside DB backups | A single stolen backup would allow session forgery (ADR-013, ADR-023) |
+| Copy-only templates with no conformance check | Silent drift in both directions (ADR-024) |

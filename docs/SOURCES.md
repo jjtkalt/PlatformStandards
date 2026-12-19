@@ -14,4 +14,10 @@ Standards in this repository were derived from the following projects and docume
 | Team decisions | 2026-07-19 conversation | Package timers via master `Before=`/`Requires=` (not separate enable); app-owned Cloudflare real-IP conf + daily root updater |
 | Team decisions | 2026-07-26 conversation | Branded HTTP error pages and three-layer handling (ADR-016); serve `manual.html` from `app/static/` via Nginx (ADR-005 amendment); Nginx `limit_req` on proxied `location /` (5r/s default) |
 
+| OS-Pariah-Portal (2026-12 back-port) | `requirements.in`, `Makefile`, `scripts/check_local.py`, `.github/dependabot.yml`, `ci-tests.yml` `migrate` job, `release-rpm.yml` `ci-gate` + checksums, `os-pariah-backup.timer`, root-owned code tree | Hash-locked dependencies (ADR-018), release gate (ADR-019), MariaDB migrate job (ADR-014 amendment), backup timer (ADR-023), `ExecStartPre=+` (ADR-009 amendment) |
+| Mozilla SSL Configuration Generator | https://ssl-config.mozilla.org/ | "Intermediate" TLS profile for the vhost template |
+| Cloudflare | https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/ | Origin lockdown options (ADR-021) |
+| GitHub docs | Rulesets, reusable workflows, artifact attestations, dependency review | ADR-020, ADR-021, ADR-024 |
+| Team decisions | 2026-12-19 conversation | Standards review: core/profile/overlay split (ADR-017), GitHub configuration, supply chain, delivery/rollback, operations, governance; v1.0.0 |
+
 When updating standards, edit [ARCHITECTURE-DECISIONS.md](../ARCHITECTURE-DECISIONS.md) and this file together.

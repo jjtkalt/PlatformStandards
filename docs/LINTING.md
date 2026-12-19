@@ -13,7 +13,7 @@ See [ARCHITECTURE-DECISIONS.md](../ARCHITECTURE-DECISIONS.md) **ADR-015** for *w
 
 ```bash
 # From the repo root, inside your virtualenv:
-pip install ruff                 # or: pip install -r requirements-dev.txt
+pip install --require-hashes -r requirements-dev.txt   # pinned ruff + pre-commit + pytest
 
 ruff format .                    # auto-format every file
 ruff check --fix .               # auto-fix lint issues that are safe to fix
@@ -52,9 +52,11 @@ exact same two commands.
 | `SIM` | flake8-simplify | needlessly complex constructs |
 | `C4` | flake8-comprehensions | slower/unclear comprehensions |
 
-We deliberately **exclude** opinionated groups (naming `N`, docstrings `D`, and security
-`S`) from the required set to keep the barrier to contribution low. A repo may opt into more
-locally, but the shared baseline is the table above.
+We deliberately **exclude** opinionated groups (naming `N`, docstrings `D`) from the
+required set to keep the barrier to contribution low. Security rules (`S`, flake8-bandit)
+are **recommended**: CodeQL is the required security scanner
+([core/SUPPLY-CHAIN.md](core/SUPPLY-CHAIN.md)), and `S` catches many of the same issues
+earlier, in the editor. Repos that enable `S` justify each suppression inline.
 
 ---
 
@@ -66,7 +68,7 @@ Ruff is configured in `pyproject.toml`. Copy the `[tool.ruff*]` tables from
 ```toml
 [tool.ruff]
 line-length = 88
-target-version = "py313"   # match packaging/<app>.spec Requires (py312 for OS-Pariah)
+target-version = "py313"   # match packaging/<app>.spec Requires
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4"]
@@ -118,13 +120,18 @@ Install [pre-commit](https://pre-commit.com/) and the shared config from
 [templates/.pre-commit-config.yaml](../templates/.pre-commit-config.yaml):
 
 ```bash
-pip install pre-commit
-pre-commit install          # runs Ruff automatically on every git commit
+pip install --require-hashes -r requirements-dev.txt
+pre-commit install --hook-type pre-commit --hook-type pre-push
 pre-commit run --all-files  # one-time pass over the whole repo
 ```
 
-Pin the hook `rev` to the same Ruff version used in CI and `requirements-dev.txt` so local
-and CI results never disagree.
+On **commit**, Ruff fixes and formats staged files. On **push**, `scripts/check_local.py`
+runs the full local gate (Ruff, pytest with coverage, `pip-audit`) — the same checks as CI
+except the MariaDB `migrate` job. `make check` runs it manually.
+
+Pin the hook `rev` to the same Ruff version used in CI (`RUFF_VERSION`) and
+`requirements-dev.in` so local and CI results never disagree. Dependabot proposes Ruff
+bumps; update all three places in the same PR.
 
 ---
 
@@ -145,8 +152,7 @@ ruff format --check .
 ## Adopting Ruff in an existing repo
 
 1. Add the `[tool.ruff*]` tables to `pyproject.toml`.
-2. Add `ruff==<version>` to `requirements-dev.txt` (or `requirements.txt` if that is where
-   the repo keeps dev tools).
+2. Add `ruff==<version>` to `requirements-dev.in` and run `make lock`.
 3. Run `ruff check --fix .` then `ruff format .`.
 4. Commit the tooling config and the (large, mechanical) format pass **separately** from any
    behavioral change so reviewers can trust the diff.

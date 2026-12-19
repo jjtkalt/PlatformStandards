@@ -1,0 +1,6 @@
+# Tooling for PlatformStandards' own CI. Lock with:
+#   python -m piptools compile --generate-hashes --allow-unsafe --strip-extras \
+#       -o requirements-dev.txt requirements-dev.in
+# Keep ruff equal to templates/.pre-commit-config.yaml and templates/requirements-dev.in.
+ruff==0.17.8
+pytest

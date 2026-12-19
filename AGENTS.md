@@ -1,45 +1,52 @@
 # Platform Standards — Agent Index
 
-When working on a WSGI app that follows this platform, read these files **in order**:
+When working on an application that follows this platform, read these **in order**:
 
-1. [docs/STANDARDS.md](docs/STANDARDS.md) — mandatory checklist
-2. [ARCHITECTURE-DECISIONS.md](ARCHITECTURE-DECISIONS.md) — rationale
-3. [docs/ERROR_PAGES.md](docs/ERROR_PAGES.md) — branded errors (client + Flask + Nginx)
-4. [docs/CI.md](docs/CI.md) — GitHub Actions workflows
-5. [templates/](templates/) — copy-paste starters
+1. [docs/STANDARDS.md](docs/STANDARDS.md) — entry point (core + profile + overlay)
+2. [docs/core/CORE.md](docs/core/CORE.md) — any-stack requirements (C1–C13)
+3. [docs/profiles/python-wsgi-opensuse.md](docs/profiles/python-wsgi-opensuse.md) — Flask/RPM/openSUSE profile (§1–§13)
+4. [ARCHITECTURE-DECISIONS.md](ARCHITECTURE-DECISIONS.md) — rationale (ADR-001 … ADR-024)
+5. Topic guides: [GITHUB](docs/core/GITHUB.md), [SUPPLY-CHAIN](docs/core/SUPPLY-CHAIN.md), [DELIVERY](docs/core/DELIVERY.md), [OPERATIONS](docs/core/OPERATIONS.md), [GOVERNANCE](docs/core/GOVERNANCE.md), [CI](docs/CI.md), [LINTING](docs/LINTING.md), [TESTING](docs/TESTING.md), [ERROR_PAGES](docs/ERROR_PAGES.md)
+6. [templates/](templates/) — copy-paste starters
 
-## Non-negotiables
+Verify an app with `python3 scripts/check_conformance.py <app-path>`.
+
+## Non-negotiables (python-wsgi-opensuse profile)
 
 | Area | Rule |
 |------|------|
-| Install root | `/opt/<app>/` |
+| Install root | `/opt/<app>/` (root-owned, read-only to the app user) |
 | Config | `/etc/<app>/<app>.conf` + `/etc/<app>/secrets` + project `.env` for dev |
-| Migrations | `migrations/*.sql` + `scripts/migrate.py` + `ensure_secret_key()` + `ensure_bootstrap_admin()` |
-| Pre-start | `sync_requirements.py`, `check_mariadb.py`, `migrate.py` |
-| WSGI | `wsgi:app` on unix socket `/run/<app>/<app>.sock` |
+| Migrations | `migrations/*.sql` + `scripts/migrate.py` (advisory lock, checksums) + `ensure_secret_key()` + `ensure_bootstrap_admin()` (refuses default password in production); expand/contract |
+| Dependencies | `requirements.in` → hash-locked `requirements.txt`; `--require-hashes` everywhere |
+| Pre-start | `sync_requirements.py` (`ExecStartPre=+`), `check_mariadb.py`, `migrate.py` |
+| systemd | Hardening directives, start limits; packaged timers on master `Before=` / `Requires=` |
+| WSGI | `wsgi:app` on unix socket `/run/<app>/<app>.sock`; `GET /healthz` |
 | CSS | `app/static/css/base.css` with shared tokens |
-| Errors | Branded pages via **three layers** (client → Flask handlers → Nginx `static/errors/`) — [docs/ERROR_PAGES.md](docs/ERROR_PAGES.md) |
+| Errors | Three layers (client → Flask handlers → Nginx `static/errors/`) — [docs/ERROR_PAGES.md](docs/ERROR_PAGES.md) |
 | User manual | `app/static/manual.html` at `/manual.html` (Nginx alias; not Gunicorn) |
-| Dev docs | `README`, `CHANGELOG`, `SECURITY`, `docs/DEPLOYMENT.md` |
-| Tests | Integration-first; mock email/SMTP only |
-| Lint/format | **Ruff** (lint + format), config in `pyproject.toml`; pre-commit + CI `lint` job — see [docs/LINTING.md](docs/LINTING.md) |
-| CI | **Required** `.github/workflows/ci-tests.yml` (`lint` + `test` jobs); optional `release-rpm.yml` — see [docs/CI.md](docs/CI.md) |
-| TLS | HTTPS on origin; Cloudflare Full (strict); `<app>-cloudflare-ip.conf` + daily updater timer pulled in by master unit |
-| Nginx rate limit | `limit_req` on `location /` only (default 5r/s, burst 20); zone in http context; needs real-IP — see STANDARDS §6 |
-| Package | RPM spec for openSUSE when deploying to CVG infrastructure |
-| Packaged timers | List on master `<app>.service` `Before=` / `Requires=`; do not separately enable each timer |
+| Dev docs | `README` (with `Aligned to PlatformStandards vX.Y`), `CHANGELOG`, `SECURITY`, `docs/DEPLOYMENT.md`, `docs/OPERATIONS.md` |
+| Tests | Integration-first with coverage; mock email/SMTP only |
+| Lint/format | **Ruff** 0.17.8, one pinned version in pre-commit, `requirements-dev.in`, CI |
+| CI | `ci-tests.yml` (`lint`, `test`, `migrate`, `audit`, `dependency-review`) + `codeql.yml` + `conformance.yml`; SHA-pinned actions — [docs/CI.md](docs/CI.md) |
+| GitHub | Rulesets, CODEOWNERS, PR template, Dependabot, `release` environment, secret scanning — [docs/core/GITHUB.md](docs/core/GITHUB.md) |
+| TLS | HTTPS origin; Cloudflare Full (strict); **origin locked to Cloudflare**; security-headers include in every `add_header` location |
+| Nginx rate limit | `limit_req` on `location /` only (default 5r/s, burst 20); zone in http context; needs real-IP — profile §6 |
+| Release | `release-rpm.yml`: ci-gate → signed noarch RPM → smoke test → SBOM/provenance; zypper repo; staging before production; rollback via previous RPM |
+| Operations | Journald retention, uptime/cert monitoring, nightly backup timer, restore drills |
 
 ## Explicit exclusions
 
-- Do **not** change business logic during platform-only tasks.
+- Do **not** change business logic during platform-only tasks (ADR-011).
 - Do **not** use Flask-Migrate in production startup paths.
 - Do **not** terminate TLS only at Cloudflare with HTTP origin.
+- Do **not** weaken a core MUST in a profile; record app gaps in `.platform-deviations` with a reason.
 
-## Reference implementations (2026-06)
+## Reference implementations
 
 - **CVGBudget** — PyMySQL app, manual, RPM, migrations
 - **CVGReimbursement** — SQLAlchemy app, integration tests, workers/timers, branded error pages (ADR-016)
-- **OS-Pariah-Portal** — dev doc depth, GitHub CI + release RPM workflows (do not change without request)
+- **OS-Pariah-Portal** — dev doc depth, GitHub CI + release RPM workflows, hash-locked deps (do not change without request)
 
 ## Prompt for new projects
 

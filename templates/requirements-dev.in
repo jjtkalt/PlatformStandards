@@ -1,0 +1,11 @@
+# Development / CI tooling. Not installed by the production RPM. Lock with `make lock`:
+#   python -m piptools compile --generate-hashes --allow-unsafe --strip-extras \
+#       -c requirements.txt -o requirements-dev.txt requirements-dev.in
+# Keep ruff pinned to the same version as .pre-commit-config.yaml and ci-tests.yml.
+ruff==0.17.8
+pre-commit
+pytest
+pytest-cov
+pytest-flask
+pip-audit
+pip-tools

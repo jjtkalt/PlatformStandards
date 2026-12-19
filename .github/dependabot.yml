@@ -1,0 +1,21 @@
+# Keeps PlatformStandards' own tooling and pinned action SHAs current. When an action
+# bump lands here, apply the same SHA to templates/.github/workflows/ (see CHANGELOG).
+version: 2
+updates:
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      all-dependencies:
+        patterns:
+          - "*"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      github-actions:
+        patterns:
+          - "*"

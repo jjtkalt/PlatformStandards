@@ -1,10 +1,13 @@
-# Optional — copy when the app publishes signed RPMs to GitHub Releases.
-# Replace APP_SLUG, RPM_SPEC_PATH, and TARBALL_PREFIX before use.
+# Optional — copy when the app publishes RPMs via GitHub Releases (docs/CI.md, DELIVERY.md).
+# Replace APP_SLUG before use. The spec must be packaging/APP_SLUG.spec (BuildArch: noarch).
 #
-# Required repo secrets (when GPG signing is enabled):
-#   GPG_PRIVATE_KEY, GPG_PASSPHRASE
+# Jobs: ci-gate (policy) -> build-rpm (Leap container; signs in the "release" environment)
+#       -> smoke-test (fresh Leap container installs the RPM) -> publish (SBOM, provenance,
+#       checksums, release assets).
 #
-# Release tags: v1.2.3 (leading "v" is stripped for RPM Version).
+# Repo setup: create a "release" environment with required reviewers holding
+# GPG_PRIVATE_KEY and GPG_PASSPHRASE (docs/core/GITHUB.md). Allow softprops/action-gh-release,
+# anchore/sbom-action in the Actions allow-list. Release tags: vX.Y.Z on main.
 
 name: openSUSE RPM Build
 
@@ -13,70 +16,212 @@ on:
     types: [published]
 
 permissions:
-  contents: write  # attach RPM assets to the published release
+  contents: read
+
+env:
+  APP_SLUG: APP_SLUG
+  LEAP_IMAGE: opensuse/leap:16.0 # match the deploy target
 
 jobs:
-  build-rpm:
+  # Policy gates on the host runner. Keep git ancestry checks out of the Leap container
+  # (bind-mounted workspace trips git's "dubious ownership" check).
+  ci-gate:
     runs-on: ubuntu-latest
-    container:
-      image: opensuse/leap:16  # match target deploy OS; adjust if needed (e.g. 15.6)
-
+    timeout-minutes: 40
+    permissions:
+      actions: read
+      contents: read
     steps:
-      - name: Install build tools
-        run: |
-          zypper refresh
-          zypper install -y git tar gzip rsync rpm-build rpmdevtools sed
-
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Prepare RPM environment
+      - name: Require a valid version tag
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          APP_VERSION="${TAG#v}"
-          echo "Building version: $APP_VERSION"
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release tag '$TAG' is not vX.Y.Z."
+            exit 1
+          fi
 
+      - name: Require release commit on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          # ahead_by == 0 means SHA is main or an ancestor of main.
+          ahead_by=$(gh api "repos/${REPO}/compare/main...${SHA}" --jq '.ahead_by')
+          if [ "$ahead_by" != "0" ]; then
+            echo "::error::Release commit ${SHA} is not on main (ahead_by=${ahead_by})."
+            exit 1
+          fi
+
+      - name: Require successful Automated Tests for the release commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          # Poll up to ~30 minutes in case CI for the tagged commit is still running.
+          for attempt in $(seq 1 60); do
+            runs=$(gh api "repos/${REPO}/actions/workflows/ci-tests.yml/runs?head_sha=${SHA}&per_page=20" \
+              --jq '[.workflow_runs[] | {status, conclusion}]')
+            if [ "$(echo "$runs" | jq '[.[] | select(.conclusion == "success")] | length')" -gt 0 ]; then
+              echo "OK: Automated Tests succeeded for ${SHA}"
+              exit 0
+            fi
+            if [ "$(echo "$runs" | jq 'length')" -gt 0 ] && \
+               [ "$(echo "$runs" | jq '[.[] | select(.status != "completed")] | length')" -eq 0 ]; then
+              echo "::error::Automated Tests completed for ${SHA} but none succeeded."
+              exit 1
+            fi
+            echo "Waiting for Automated Tests on ${SHA} (attempt ${attempt}/60)..."
+            sleep 30
+          done
+          echo "::error::Timed out waiting for Automated Tests on ${SHA}."
+          exit 1
+
+  build-rpm:
+    needs: ci-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release # required reviewers + GPG secrets live here
+    container:
+      image: opensuse/leap:16.0
+    steps:
+      - name: Install build tools
+        run: |
+          zypper --non-interactive refresh
+          zypper --non-interactive install git tar gzip rsync rpm-build rpmdevtools \
+            systemd-rpm-macros sed gpg2
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Prepare sources
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          APP_VERSION="${TAG#v}"
           rpmdev-setuptree
-          STAGING="/tmp/APP_SLUG-${APP_VERSION}"
+          STAGING="/tmp/${APP_SLUG}-${APP_VERSION}"
           mkdir -p "$STAGING"
           rsync -a --exclude='.git' --exclude='.github' ./ "$STAGING/"
+          # Stamp the runtime version from the release tag (core C2).
+          printf '__version__ = "%s"\n' "$APP_VERSION" > "$STAGING/app/version.py"
+          tar -czf "$HOME/rpmbuild/SOURCES/${APP_SLUG}-${APP_VERSION}.tar.gz" \
+            -C /tmp "${APP_SLUG}-${APP_VERSION}"
+          cp "packaging/${APP_SLUG}.spec" "$HOME/rpmbuild/SPECS/"
+          sed -i "s/^Version:.*/Version: ${APP_VERSION}/" "$HOME/rpmbuild/SPECS/${APP_SLUG}.spec"
 
-          # Optional: stamp runtime version from the release tag (app-specific).
-          # printf '%s\n' '__version__ = "%s"' "$APP_VERSION" > "$STAGING/app/version.py"
+      - name: Build RPM
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: rpmbuild -ba --define "build_number ${BUILD_NUMBER}" "$HOME/rpmbuild/SPECS/${APP_SLUG}.spec"
 
-          tar -czvf "$HOME/rpmbuild/SOURCES/APP_SLUG-${APP_VERSION}.tar.gz" \
-            -C /tmp "APP_SLUG-${APP_VERSION}"
-
-          cp packaging/APP_SLUG.spec "$HOME/rpmbuild/SPECS/"
-          sed -i "s/^Version:.*/Version: ${APP_VERSION}/" "$HOME/rpmbuild/SPECS/APP_SLUG.spec"
-
-      - name: Compile RPM
-        run: |
-          rpmbuild -ba \
-            --define "build_number ${{ github.run_number }}" \
-            "$HOME/rpmbuild/SPECS/APP_SLUG.spec"
-
-      # Optional GPG signing — remove this step if you distribute unsigned RPMs internally.
+      # Remove this step only for unsigned internal-only distribution (document the deviation).
       - name: Sign RPM
         env:
           GPG_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           GPG_PASS: ${{ secrets.GPG_PASSPHRASE }}
         run: |
-          mkdir -p ~/.gnupg
-          chmod 700 ~/.gnupg
-          echo "use-agent" > ~/.gnupg/gpg.conf
-          echo "pinentry-mode loopback" >> ~/.gnupg/gpg.conf
+          set -euo pipefail
+          mkdir -p ~/.gnupg && chmod 700 ~/.gnupg
+          echo "pinentry-mode loopback" > ~/.gnupg/gpg.conf
           echo "allow-loopback-pinentry" > ~/.gnupg/gpg-agent.conf
-          gpg-agent --daemon
           echo "$GPG_KEY" | gpg --batch --yes --import
           KEY_ID=$(gpg --list-keys --with-colons | awk -F: '/^pub:/ { print $5; exit }')
-          echo "%_signature gpg" > ~/.rpmmacros
-          echo "%_gpg_name $KEY_ID" >> ~/.rpmmacros
-          echo "%__gpg_sign_cmd %{__gpg} --batch --no-verbose --no-armor --pinentry-mode loopback --passphrase $GPG_PASS -u %{_gpg_name} -sbo %{__signature_filename} --digest-algo sha256 %{__plaintext_filename}" >> ~/.rpmmacros
-          rpmsign --addsign "$HOME/rpmbuild/RPMS/x86_64/"*.rpm
+          printf '%s\n' "$GPG_PASS" > ~/.gnupg/passphrase && chmod 600 ~/.gnupg/passphrase
+          {
+            echo "%_gpg_name $KEY_ID"
+            echo "%__gpg_sign_cmd %{__gpg} --batch --no-verbose --no-armor --pinentry-mode loopback --passphrase-file $HOME/.gnupg/passphrase -u %{_gpg_name} -sbo %{__signature_filename} --digest-algo sha256 %{__plaintext_filename}"
+          } > ~/.rpmmacros
+          rpmsign --addsign "$HOME"/rpmbuild/RPMS/noarch/"${APP_SLUG}"-[0-9]*.rpm
+          gpg --armor --export "$KEY_ID" > "$HOME/rpmbuild/RPMS/noarch/RPM-GPG-KEY-${APP_SLUG}"
+          rm -f ~/.gnupg/passphrase
 
-      - name: Attach RPM to GitHub Release
-        uses: softprops/action-gh-release@v2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          files: /github/home/rpmbuild/RPMS/x86_64/APP_SLUG-*.rpm
+          name: rpm
+          path: |
+            /github/home/rpmbuild/RPMS/noarch/APP_SLUG-[0-9]*.rpm
+            /github/home/rpmbuild/RPMS/noarch/RPM-GPG-KEY-APP_SLUG
+          if-no-files-found: error
+
+  smoke-test:
+    # Install the built artifact on a clean Leap image (core C5). Containers have no
+    # running systemd, so this checks install scripts, file layout, imports, nginx -t,
+    # and unit syntax; post-deploy health checks cover the running service (DELIVERY.md).
+    needs: build-rpm
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: opensuse/leap:16.0
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rpm
+          path: rpm
+
+      - name: Install RPM
+        run: |
+          set -euo pipefail
+          if [ -f "rpm/RPM-GPG-KEY-${APP_SLUG}" ]; then
+            rpm --import "rpm/RPM-GPG-KEY-${APP_SLUG}"
+            rpm -K rpm/*.rpm
+          fi
+          zypper --non-interactive install --allow-unsigned-rpm ./rpm/*.rpm
+
+      - name: Verify installation
+        run: |
+          set -euo pipefail
+          rpm -V "${APP_SLUG}" || true # config files are expected to differ after %post
+          test -x "/opt/${APP_SLUG}/venv/bin/gunicorn"
+          "/opt/${APP_SLUG}/venv/bin/python" -m compileall -q "/opt/${APP_SLUG}/app"
+          "/opt/${APP_SLUG}/venv/bin/python" -c "import sys; sys.path.insert(0, '/opt/${APP_SLUG}'); import app"
+          nginx -t
+          systemd-analyze verify --man=no "/usr/lib/systemd/system/${APP_SLUG}.service" || \
+            echo "::warning::systemd-analyze verify reported issues"
+
+  publish:
+    needs: smoke-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # attach release assets
+      id-token: write # build provenance (Sigstore)
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rpm
+          path: dist
+
+      - name: SHA-256 checksums
+        working-directory: dist
+        run: sha256sum ./*.rpm > SHA256SUMS
+
+      - name: Generate SBOM (SPDX)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: dist
+          format: spdx-json
+          output-file: dist/APP_SLUG.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*.rpm
+
+      - name: Attach assets to the GitHub Release
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
+        with:
+          files: |
+            dist/*.rpm
+            dist/SHA256SUMS
+            dist/APP_SLUG.spdx.json
+            dist/RPM-GPG-KEY-APP_SLUG

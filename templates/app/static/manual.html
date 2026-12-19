@@ -6,6 +6,7 @@
     <title>APP_NAME User Manual</title>
     <link rel="stylesheet" href="/static/css/base.css">
     <link rel="stylesheet" href="/static/css/manual.css">
+    <script src="/static/js/manual.js" defer></script>
 </head>
 <body class="manual-page">
 
@@ -15,9 +16,9 @@
     </header>
 
     <div class="tab-nav">
-        <button class="tab-btn active" onclick="openTab(event, 'tab1')">Role Guide 1</button>
-        <button class="tab-btn" onclick="openTab(event, 'tab2')">Role Guide 2</button>
-        <button class="tab-btn" onclick="openTab(event, 'install')">Installation &amp; Setup</button>
+        <button class="tab-btn active" data-tab="tab1">Role Guide 1</button>
+        <button class="tab-btn" data-tab="tab2">Role Guide 2</button>
+        <button class="tab-btn" data-tab="install">Installation &amp; Setup</button>
     </div>
 
     <div id="tab1" class="tab-content active">
@@ -34,14 +35,5 @@
         <h2>Installation &amp; Setup</h2>
         <p>See <code>docs/DEPLOYMENT.md</code> in the repository for administrators.</p>
     </div>
-
-    <script>
-    function openTab(evt, tabId) {
-        document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
-        document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
-        document.getElementById(tabId).classList.add('active');
-        evt.currentTarget.classList.add('active');
-    }
-    </script>
 </body>
 </html>

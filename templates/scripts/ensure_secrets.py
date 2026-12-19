@@ -4,6 +4,7 @@ Copy to scripts/ensure_secrets.py and set:
   _SYSTEM_SECRETS = Path("/etc/APP_SLUG/secrets")
   _APP_USER = "APP_SLUG"
 """
+
 from __future__ import annotations
 
 import os
@@ -42,7 +43,9 @@ def load_secrets_file(path: Path | None = None) -> None:
             os.environ.setdefault(key, value)
 
 
-def ensure_secret_key(*, secrets_path: Path | None = None, app_user: str | None = _APP_USER) -> bool:
+def ensure_secret_key(
+    *, secrets_path: Path | None = None, app_user: str | None = _APP_USER
+) -> bool:
     """
     Create a secrets file containing SECRET_KEY when missing.
 

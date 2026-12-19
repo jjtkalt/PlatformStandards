@@ -1,0 +1,47 @@
+# Reusable: pip-audit on both lock files (core C7, SUPPLY-CHAIN.md). Call:
+#   jobs:
+#     audit:
+#       uses: jjtkalt/PlatformStandards/.github/workflows/python-audit.yml@v1
+# Status check name in the caller: "audit / pip-audit".
+
+name: python-audit
+
+on:
+  workflow_call:
+    inputs:
+      python-version:
+        type: string
+        default: "3.13"
+      extra-args:
+        description: Extra pip-audit args, e.g. time-boxed "--ignore-vuln GHSA-xxxx"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  pip-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ inputs.python-version }}
+          cache: pip
+
+      - name: Install pip-audit (hash-locked via requirements-dev.txt)
+        run: python -m pip install --require-hashes -r requirements-dev.txt
+
+      - name: pip-audit
+        env:
+          EXTRA_ARGS: ${{ inputs.extra-args }}
+        run: |
+          # shellcheck disable=SC2086 # EXTRA_ARGS is intentionally word-split
+          pip-audit --strict $EXTRA_ARGS -r requirements.txt
+          # shellcheck disable=SC2086
+          pip-audit --strict $EXTRA_ARGS -r requirements-dev.txt

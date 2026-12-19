@@ -1,0 +1,10 @@
+# Direct runtime dependencies (human-edited). Lock with `make lock`, which runs:
+#   python -m piptools compile --generate-hashes --allow-unsafe --strip-extras \
+#       -o requirements.txt requirements.in
+# Commit both files. Never edit requirements.txt by hand.
+Flask
+gunicorn
+PyMySQL
+python-dotenv
+requests
+Werkzeug

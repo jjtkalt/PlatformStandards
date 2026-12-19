@@ -1,0 +1,49 @@
+# Reusable: check the calling repo against PlatformStandards (core/GOVERNANCE.md). Call:
+#   jobs:
+#     conformance:
+#       uses: jjtkalt/PlatformStandards/.github/workflows/conformance.yml@v1
+#       with: { standards-ref: v1 }
+# Status check name in the caller: "conformance / check".
+
+name: conformance
+
+on:
+  workflow_call:
+    inputs:
+      standards-ref:
+        description: PlatformStandards tag to check against (keep equal to the @ref above)
+        type: string
+        default: v1
+      profile:
+        type: string
+        default: python-wsgi-opensuse
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: app
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: jjtkalt/PlatformStandards
+          ref: ${{ inputs.standards-ref }}
+          persist-credentials: false
+          path: platform-standards
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Check conformance
+        env:
+          PROFILE: ${{ inputs.profile }}
+        working-directory: app
+        run: python ../platform-standards/scripts/check_conformance.py . --profile "$PROFILE"

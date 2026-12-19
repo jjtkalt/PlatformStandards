@@ -8,3 +8,10 @@ Requires=APP_SLUG.service
 Type=oneshot
 WorkingDirectory=/opt/APP_SLUG
 ExecStart=/opt/APP_SLUG/venv/bin/python /opt/APP_SLUG/scripts/update_cloudflare_real_ip.py
+# Runs as root (rewrites /etc/nginx and reloads nginx); keep the rest of the system out of reach.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes

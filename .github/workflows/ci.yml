@@ -1,0 +1,113 @@
+# PlatformStandards' own CI (ADR-024): the standard must pass its own checks.
+
+name: Standards CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  actionlint:
+    # Lints reusable workflows and app workflow templates; runs shellcheck on run: blocks.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: actionlint + shellcheck
+        run: |
+          docker run --rm -v "$PWD:/repo" --workdir /repo rhysd/actionlint:1.7.12 -color \
+            .github/workflows/*.yml templates/.github/workflows/*.yml
+          shellcheck templates/scripts/*.sh
+
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install tooling (hash-locked)
+        run: python -m pip install --require-hashes -r requirements-dev.txt
+
+      - name: Ruff (repo scripts and tests)
+        run: |
+          ruff check --output-format=github scripts tests
+          ruff format --check scripts tests
+
+      - name: Ruff (app templates, with the template config)
+        run: |
+          ruff check --output-format=github --config templates/pyproject.toml templates
+          ruff format --check --config templates/pyproject.toml templates
+
+      - name: Conformance checker tests
+        run: pytest -v
+
+      - name: Rendered sample app conforms
+        run: |
+          python scripts/render_sample_app.py /tmp/sample
+          python scripts/check_conformance.py /tmp/sample
+
+      - name: JSON templates parse
+        run: |
+          python -c 'import json, glob; [json.load(open(f)) for f in glob.glob("templates/.github/rulesets/*.json")]'
+
+  links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check relative links and anchors in Markdown
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          args: --offline --include-fragments --no-progress './**/*.md'
+          fail: true
+
+  rpmbuild:
+    # The spec template must build on the target distro with the rendered sample app.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: opensuse/leap:16.0
+    steps:
+      - name: Install build tools
+        run: |
+          zypper --non-interactive refresh
+          zypper --non-interactive install git tar gzip rpm-build rpmdevtools \
+            systemd-rpm-macros python313
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the sample RPM
+        run: |
+          set -euo pipefail
+          python3.13 scripts/render_sample_app.py /tmp/demo-1.0.0
+          rpmdev-setuptree
+          tar -czf "$HOME/rpmbuild/SOURCES/demo-1.0.0.tar.gz" -C /tmp demo-1.0.0
+          cp /tmp/demo-1.0.0/packaging/demo.spec "$HOME/rpmbuild/SPECS/"
+          rpmbuild -ba "$HOME/rpmbuild/SPECS/demo.spec"
+          rpm -qlp "$HOME"/rpmbuild/RPMS/noarch/demo-*.rpm

@@ -4,6 +4,7 @@ Shared environment loading for CLI scripts.
 Rename this file to scripts/<app>_env.py and set:
   _SYSTEM_CONF = "/etc/<app>/<app>.conf"
 """
+
 import os
 import sys
 
