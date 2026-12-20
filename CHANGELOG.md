@@ -20,7 +20,11 @@ First versioned release. Everything before this was unversioned (2026-06 to 2026
   [DELIVERY.md](docs/core/DELIVERY.md), [OPERATIONS.md](docs/core/OPERATIONS.md),
   [GOVERNANCE.md](docs/core/GOVERNANCE.md).
 - ADR-017 to ADR-024; amendments to ADR-001, 002, 008, 009, 012, 014.
-- Templates: repository rulesets (`main`, `develop`, `release-tags`), `CODEOWNERS`, PR
+- Gitflow-style branching with back-merges from `main` into `develop` after every release
+  and hotfix ([GITHUB.md](docs/core/GITHUB.md) §1).
+- Templates: repository rulesets (`main`, `develop`, `release-tags`, and `-solo` variants
+  for single-maintainer repos) with checks pinned to the GitHub Actions app, a CodeQL alert
+  gate and signed commits on `main`; `CODEOWNERS`, PR
   template, `dependabot.yml`, `codeql.yml`, `conformance.yml`, nginx security-headers
   include, backup service/timer and `backup_db.py`, `/healthz` blueprint,
   `verify_deploy.sh`, `check_local.py`, `Makefile`, `requirements.in` /

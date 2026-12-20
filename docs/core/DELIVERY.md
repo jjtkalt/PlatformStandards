@@ -8,6 +8,7 @@ rollback).
 flowchart LR
     PR[PR to develop] -->|"required checks"| Develop[develop]
     Develop -->|"release PR, merge commit"| Main[main]
+    Main -.->|"back-merge PR, merge commit"| Develop
     Main -->|"publish vX.Y.Z"| Gate[ci-gate]
     Gate --> Build["build + sign"]
     Build --> Smoke[artifact smoke test]
@@ -40,8 +41,14 @@ flowchart LR
 4. The release workflow gates, builds, signs (after `release` environment approval),
    smoke-tests the installed artifact, and publishes the RPM, `SHA256SUMS`, SBOM, signing
    key, and provenance attestation.
-5. Publish the RPM to the package repository (§3).
-6. Deploy to **staging**, run verification (§5), then deploy to **production** and verify.
+5. Open a back-merge PR `main` → `develop` and merge it with a merge commit, so `develop`
+   contains the release merge commit and the next release PR shows only new work.
+6. Publish the RPM to the package repository (§3).
+7. Deploy to **staging**, run verification (§5), then deploy to **production** and verify.
+
+**Hotfixes:** branch `hotfix/*` from `main`, PR into `main` (merge commit), release as above
+from step 3, then back-merge `main` → `develop` (step 5). Branch flows and the rulesets that
+enforce them: [GITHUB.md](GITHUB.md) §1.
 
 ## 3. Package repository
 

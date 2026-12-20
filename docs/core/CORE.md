@@ -34,7 +34,8 @@ README, each with a one-line reason (and an app ADR when non-trivial).
 ## C2. Branching, versioning, and releases
 
 - `main` is always releasable; `develop` is the integration branch. Feature branches merge
-  through pull requests only.
+  through pull requests only. After every release or hotfix, `main` is merged back into
+  `develop` ([GITHUB.md](GITHUB.md) §1).
 - Versions follow [SemVer](https://semver.org/). Releases are tags `vX.Y.Z` created **from
   `main`** and only for commits that passed CI (enforced by the release gate — see
   [DELIVERY.md](DELIVERY.md)).

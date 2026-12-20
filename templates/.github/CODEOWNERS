@@ -1,6 +1,7 @@
 # Copy to .github/CODEOWNERS and replace the handles (docs/core/GITHUB.md).
 # Later rules win. Owners are requested automatically and, with the rulesets'
 # require_code_owner_review, must approve changes to the paths they own.
+# Personal accounts have no teams: replace @ORG/team with @username.
 
 # Default owner for everything.
 *                       @ORG/APP_SLUG-maintainers

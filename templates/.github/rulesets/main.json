@@ -12,6 +12,7 @@
   "rules": [
     { "type": "deletion" },
     { "type": "non_fast_forward" },
+    { "type": "required_signatures" },
     {
       "type": "pull_request",
       "parameters": {
@@ -26,16 +27,28 @@
     {
       "type": "required_status_checks",
       "parameters": {
-        "strict_required_status_checks_policy": true,
+        "strict_required_status_checks_policy": false,
         "do_not_enforce_on_create": false,
         "required_status_checks": [
-          { "context": "lint" },
-          { "context": "test" },
-          { "context": "migrate" },
-          { "context": "audit" },
-          { "context": "dependency-review" },
-          { "context": "Analyze (python)" },
-          { "context": "conformance / check" }
+          { "context": "lint", "integration_id": 15368 },
+          { "context": "test", "integration_id": 15368 },
+          { "context": "migrate", "integration_id": 15368 },
+          { "context": "audit", "integration_id": 15368 },
+          { "context": "dependency-review", "integration_id": 15368 },
+          { "context": "Analyze (python)", "integration_id": 15368 },
+          { "context": "conformance / check", "integration_id": 15368 }
+        ]
+      }
+    },
+    {
+      "type": "code_scanning",
+      "parameters": {
+        "code_scanning_tools": [
+          {
+            "tool": "CodeQL",
+            "alerts_threshold": "errors",
+            "security_alerts_threshold": "high_or_higher"
+          }
         ]
       }
     }
